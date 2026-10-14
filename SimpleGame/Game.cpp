@@ -1,9 +1,9 @@
 #include "stdafx.h"
 #include "Game.h"
 
+#include <algorithm>
 #include <cstdio>
-
-#include "Models.h"
+#include <ctime>
 
 // On-screen text stays ASCII: the bitmap fonts freeglut ships cannot draw Hangul.
 
@@ -14,12 +14,29 @@ namespace
 	const float kRollTime = 0.28f;
 	const float kRollCooldown = 0.70f;
 	const float kTitleDuration = 8.0f;
+	const float kFarView = 20.0f;      // the usual quarter view, and the furthest out
+	const float kNearView = 8.0f;
 }
 
 Game::Game(Renderer* r)
 	: renderer(r)
 {
-	camTarget = playerPos;
+	weatherRng = Rng(MixSeed((uint64_t)std::time(nullptr) ^ 0x5EA5011ULL));
+	season = weatherRng.RangeInt(0, SEASON_COUNT - 1);
+	for (int i = 0; i < SEASON_COUNT; ++i) seasonWeight[i] = i == season ? 1.0f : 0.0f;
+	if (season == SEASON_WINTER) snowCover = 0.2f;
+
+	LoadOptions();
+
+	worldNode = scene.Root()->AddChild(new Actor(ACTOR_NODE));
+
+	player = scene.Root()->AddChild(new PlayerActor());
+	player->SetPosition(Vec3(2.0f, 0.0f, 1.5f));
+	player->SetYaw(kPi);
+
+	camera = scene.Root()->AddChild(new CameraActor());
+	camera->SetPosition(player->Position());
+
 	BuildVillage();
 }
 
@@ -27,26 +44,46 @@ void Game::Update(float dt, const bool* keys)
 {
 	if (messageTimer > 0.0f) messageTimer -= dt;
 
-	// The stat panel pauses the world so the choice can be made calmly.
-	if (statPanelOpen) return;
+	// Panels pause the world so choices can be made calmly.
+	if (MenuOpen()) return;
+
+	// A landed blow holds the world still for a moment; drawing carries on, so the frozen frame reads.
+	if (hitStop > 0.0f)
+	{
+		hitStop -= dt;
+		return;
+	}
 
 	time += dt;
 	levelTimer += dt;
+	++tick;
 
 	timeOfDay += (dt * timeScale) / dayLength;
-	while (timeOfDay >= 1.0f) timeOfDay -= 1.0f;
+	while (timeOfDay >= 1.0f)
+	{
+		timeOfDay -= 1.0f;
+		AdvanceDay();
+	}
+	UpdateWeather(dt);
 
 	if (level == LEVEL_VILLAGE)
 		UpdateVillage(dt, keys);
 	else
 		UpdateRoute(dt, keys);
 
+	UpdateSurvival(dt);
+	UpdateScreenFx(dt);
+	UpdateFootprints();
 	UpdateCamera(dt);
+	scene.RemoveDestroyed();
 }
 
 void Game::UpdatePlayer(float dt, const bool* keys)
 {
+	PlayerActor& p = *player;
+
 	// Camera relative: W always moves up the screen.
+	float camYaw = camera->Yaw();
 	Vec3 forward(-sinf(camYaw), 0.0f, -cosf(camYaw));
 	Vec3 right(cosf(camYaw), 0.0f, -sinf(camYaw));
 
@@ -59,51 +96,76 @@ void Game::UpdatePlayer(float dt, const bool* keys)
 	float wishLen = Length(wish);
 	if (wishLen > 0.001f) wish = wish * (1.0f / wishLen);
 
-	if (rollCooldown > 0.0f) rollCooldown -= dt;
+	if (p.rollCooldown > 0.0f) p.rollCooldown -= dt;
 
-	if (rollTimer > 0.0f)
+	Vec3 pos = p.Position();
+	if (p.rollTimer > 0.0f)
 	{
 		// The roll commits to its direction; steering during it would rob the weight.
-		rollTimer -= dt;
-		float k = Saturatef(rollTimer / kRollTime);
+		p.rollTimer -= dt;
+		float k = Saturatef(p.rollTimer / kRollTime);
 		float speed = kRollSpeed * (0.35f + 0.65f * k);
-		playerPos = playerPos + rollDir * (speed * dt);
-		rollAngle += dt / kRollTime * 2.0f * kPi;
-		if (rollTimer <= 0.0f)
+		pos = pos + p.rollDir * (speed * dt);
+		p.rollAngle += dt / kRollTime * 2.0f * kPi;
+		if (p.rollTimer <= 0.0f)
 		{
-			rollTimer = 0.0f;
-			rollAngle = 0.0f;
+			p.rollTimer = 0.0f;
+			p.rollAngle = 0.0f;
 		}
 	}
 	else if (wishLen > 0.001f)
 	{
-		float speed = kWalkSpeed * MoveSpeedScale(stats) * (swingTimer > 0.0f ? 0.7f : 1.0f);
-		playerPos = playerPos + wish * (speed * dt);
-		playerYaw = atan2f(wish.x, wish.z);
-		walkPhase += dt * 9.0f;
+		float speed = kWalkSpeed * MoveSpeedScale(stats) * (p.swingTimer > 0.0f ? 0.7f : 1.0f) * (foodMeter <= 0.0f ? 0.85f : 1.0f);
+
+		// Out on the road the weather pushes back: deep snow drags, a headwind holds you, a tailwind helps a little.
+		if (level == LEVEL_ROUTE)
+		{
+			float against = WindAgainst(wish);
+			if (against < 0.0f) against *= 0.5f;
+			speed *= (1.0f - 0.2f * snowCover) * (1.0f - 0.3f * windLevel * against);
+		}
+		pos = pos + wish * (speed * dt);
+		p.SetYaw(atan2f(wish.x, wish.z));
+		p.walkPhase += dt * 9.0f;
 	}
 	else
 	{
-		walkPhase = Approach(walkPhase, 0.0f, 6.0f, dt);
+		p.walkPhase = Approach(p.walkPhase, 0.0f, 6.0f, dt);
 	}
 
-	playerPos.y = 0.0f;
+	pos.y = 0.0f;
+	p.SetPosition(pos);
 }
 
 void Game::UpdateCamera(float dt)
 {
-	camTarget = LerpV(camTarget, playerPos, 1.0f - expf(-6.0f * dt));
+	camera->SetPosition(LerpV(camera->Position(), player->Position(), 1.0f - expf(-6.0f * dt)));
+	camera->orthoHeight += (viewHeight - camera->orthoHeight) * (1.0f - expf(-10.0f * dt));
 }
 
 void Game::OnKeyDown(unsigned char key)
 {
 	if (key >= 'A' && key <= 'Z') key = key - 'A' + 'a';
 
+	if (optionsOpen)
+	{
+		HandleOptionsKey(key);
+		return;
+	}
+
 	if (statPanelOpen)
 	{
 		HandleStatPanelKey(key);
 		return;
 	}
+
+	if (packOpen)
+	{
+		HandlePackKey(key);
+		return;
+	}
+
+	if (HandleMenuKey(key)) return;
 
 	if (key == 27) // ESC
 	{
@@ -114,25 +176,55 @@ void Game::OnKeyDown(unsigned char key)
 	if (key == 'e')
 	{
 		if (level == LEVEL_VILLAGE) TryInteract();
+		else TryRouteInteract();
+		return;
+	}
+
+	// While someone is talking or a letter is open, only E moves things on.
+	if (DialogOpen() || letterOpen) return;
+
+	if (key == 'i')
+	{
+		bagOpen = true;
+		return;
+	}
+	if (key == 'b')
+	{
+		journalOpen = true;
+		return;
+	}
+	if (key == 'l')
+	{
+		ToggleTorch();
+		return;
+	}
+	if (key == 'f')
+	{
+		EatFood();
+		return;
+	}
+	if (key == 'r')
+	{
+		DrinkWater();
 		return;
 	}
 
 	if (key == ' ')
 	{
-		if (letterOpen || deathTimer >= 0.0f) return;
-		if (rollTimer > 0.0f || rollCooldown > 0.0f) return;
+		if (deathTimer >= 0.0f || sleepTimer >= 0.0f || transitionTimer >= 0.0f) return;
+		if (player->rollTimer > 0.0f || player->rollCooldown > 0.0f) return;
 
-		rollTimer = kRollTime;
-		rollCooldown = kRollCooldown;
-		rollAngle = 0.0f;
-		rollDir = Vec3(sinf(playerYaw), 0.0f, cosf(playerYaw));
+		player->rollTimer = kRollTime;
+		player->rollCooldown = kRollCooldown;
+		player->rollAngle = 0.0f;
+		player->rollDir = Vec3(sinf(player->Yaw()), 0.0f, cosf(player->Yaw()));
 		return;
 	}
 
 	if (key == 't')
 	{
 		timeScale = (timeScale > 1.5f) ? 1.0f : 12.0f;
-		ShowMessage(timeScale > 1.5f ? "Time: fast" : "Time: normal", 2.0f);
+		ShowMessage(timeScale > 1.5f ? "시간: 빠르게" : "시간: 보통", 2.0f);
 		return;
 	}
 
@@ -140,7 +232,6 @@ void Game::OnKeyDown(unsigned char key)
 
 	if (key == 'j') Attack();
 	else if (key == 'q') UseHerb();
-	else if (key == 'r') UseWater();
 	else if (key == 'c') OpenStatPanel();
 }
 
@@ -149,9 +240,26 @@ void Game::OnMouseDown()
 	if (!statPanelOpen && level == LEVEL_ROUTE) Attack();
 }
 
+void Game::ZoomBy(float steps)
+{
+	// Scaled rather than stepped, so each notch feels the same near and far.
+	viewHeight = Clampf(viewHeight * expf(-steps), kNearView, kFarView);
+}
+
 void Game::SkipToRoute()
 {
-	if (level != LEVEL_ROUTE) StartRoute();
+	if (level == LEVEL_ROUTE) return;
+
+	// Skipping the tutorial still sends you off with what the village would have given.
+	if (tutorial < TUT_LEAVE)
+	{
+		if (inventory[ITEM_CLEAN_WATER] < 2) inventory[ITEM_CLEAN_WATER] = 2;
+		if (inventory[ITEM_BERRIES] < 2) inventory[ITEM_BERRIES] = 2;
+		if (inventory[ITEM_HERB] < 1) inventory[ITEM_HERB] = 1;
+		torchOwned = true;
+		relicFound[RELIC_TORCH] = true;
+	}
+	StartRoute();
 }
 
 void Game::ShowMessage(const char* text, float seconds)
@@ -160,42 +268,64 @@ void Game::ShowMessage(const char* text, float seconds)
 	messageTimer = seconds;
 }
 
-void Game::SetupCamera()
-{
-	Vec3 dir(cosf(camPitch) * sinf(camYaw), sinf(camPitch), cosf(camPitch) * cosf(camYaw));
-	Vec3 eye = camTarget + dir * camDistance;
-
-	float aspect = (float)renderer->GetWidth() / (float)Maxf((float)renderer->GetHeight(), 1.0f);
-	float hh = orthoHeight * 0.5f;
-	float hw = hh * aspect;
-
-	Mat4 view = MatLookAt(eye, camTarget, Vec3(0.0f, 1.0f, 0.0f));
-	Mat4 proj = MatOrtho(-hw, hw, -hh, hh, 0.1f, 400.0f);
-	float pixelsPerUnit = (float)renderer->GetHeight() / orthoHeight;
-
-	renderer->SetCamera(view, proj, eye, pixelsPerUnit);
-}
-
 void Game::Render()
 {
+	Vec3 view = camera->Position();
+
 	renderer->BeginFrame();
-	renderer->SetFrame(timeOfDay, sporeExposure, camTarget, time);
-	SetupCamera();
+	renderer->SetFrame(timeOfDay, sporeExposure, view, time);
 
-	if (level == LEVEL_VILLAGE)
-		DrawVillage();
-	else
-		DrawRoute();
+	WeatherParams wp;
+	wp.summer = seasonWeight[SEASON_SUMMER];
+	wp.autumn = seasonWeight[SEASON_AUTUMN];
+	wp.winter = seasonWeight[SEASON_WINTER];
+	wp.snowCover = snowCover;
+	wp.rain = rainLevel;
+	wp.snow = snowLevel;
+	wp.wind = windLevel;
+	wp.wetness = wetness;
+	wp.driftX = windDriftX;
+	wp.driftZ = windDriftZ;
+	renderer->SetWeather(wp);
+	renderer->SetScreenFx(screenFx);
+	renderer->SetCutaway(player->Position(), cutaway);
 
-	DrawPlayer();
+	// Only the view shakes; the fog and the light gathering keep the steady position.
+	camera->SetPosition(view + ShakeOffset());
+	camera->Apply(renderer);
+	camera->SetPosition(view);
 
-	// Spores last: additive, and they should sit over everything.
-	renderer->DrawSpores(Vec3(camTarget.x, 0.0f, camTarget.z), Vec3(70.0f, 16.0f, 70.0f),
-						 Vec3(0.55f, 0.95f, 0.80f), 0.55f, 0.13f);
+	if (level == LEVEL_ROUTE) PrepareChunkView();
+	GatherLights(view);
+	renderer->PlaceFireflyLights(Vec3(view.x, 0.0f, view.z));
 
+	player->UpdatePose(deathTimer);
+
+	// The same scene twice: once as depth from the sun, then lit with those shadows.
+	if (renderer->ShadowsEnabled())
+	{
+		renderer->BeginShadowPass(view);
+		scene.Draw(renderer, view);
+	}
+	renderer->EndShadowPass();
+
+	scene.Draw(renderer, view);
+	DrawWisps();
+	DrawFootprints();
+
+	// Spores last: additive, and they should sit over everything. Rain beats them down.
+	renderer->DrawSpores(Vec3(view.x, 0.0f, view.z), Vec3(70.0f, 16.0f, 70.0f),
+						 Vec3(0.55f, 0.95f, 0.80f), sporeVisual * (1.0f - 0.5f * rainLevel), 0.13f);
+	renderer->DrawAmbientMotes(Vec3(view.x, 0.0f, view.z));
+	renderer->DrawWeather(Vec3(view.x, 0.0f, view.z));
+
+	renderer->EndScene();
 	renderer->BeginUI();
 
-	float haze = 0.08f + sporeExposure * 0.34f;
+	// Entering Route 32, the fog lifts off the road. Reaching town it swells for a breath, then lifts off the rooftops.
+	float townHaze = 0.0f;
+	if (townCardTimer >= 0.0f) townHaze = SmoothStep(0.0f, 0.8f, townCardTimer) * (1.0f - SmoothStep(0.8f, 5.0f, townCardTimer)) * 0.6f;
+	float haze = 0.08f + sporeExposure * 0.34f + routeIntroHaze * 0.7f + townHaze;
 	float vignette = 0.28f + sporeExposure * 0.42f;
 	renderer->DrawAtmosphere(vignette, haze, Vec3(0.42f, 0.70f, 0.62f));
 
@@ -204,45 +334,94 @@ void Game::Render()
 	else
 		DrawRouteHud();
 
+	DrawFpsOverlay();
+	DrawOptionsPanel();
 	renderer->EndUI();
 }
 
-void Game::DrawPlayer()
+void Game::GatherLights(const Vec3& view)
 {
-	Mat4 base = Mul(MatTranslate(playerPos), MatRotateY(playerYaw));
-
-	// Roll pivots around the waist so the tumble reads from a quarter view.
-	const float pivot = 0.62f;
-	Mat4 root = base;
-	if (rollTimer > 0.0f)
+	struct Candidate
 	{
-		Mat4 spin = Mul(Mul(MatTranslate(Vec3(0.0f, pivot, 0.0f)), MatRotateX(rollAngle)),
-						MatTranslate(Vec3(0.0f, -pivot, 0.0f)));
-		root = Mul(base, spin);
-	}
-	else if (deathTimer >= 0.0f)
+		Vec3  pos;
+		Vec3  color;
+		float radius;
+		float dist;
+	};
+	std::vector<Candidate> lights;
+
+	// The torch is a cone aimed a few steps ahead. Where it lands, the ground throws a soft light back
+	// up: a point light tinted by the ground, so walls and faces nearby pick up the spill.
+	Vec3 facing(sinf(player->Yaw()), 0.0f, cosf(player->Yaw()));
+	Vec3 torchFrom = player->Position() + facing * 0.45f + Vec3(0.0f, 1.15f, 0.0f);
+	Vec3 torchDir = Normalize(facing + Vec3(0.0f, -0.38f, 0.0f));
+	renderer->SetTorch(torchOn, torchFrom, torchDir);
+	if (torchOn)
 	{
-		root = Mul(base, MatRotateX(-1.45f * Saturatef(deathTimer * 1.5f)));
+		Vec3 hit = torchFrom + torchDir * (torchFrom.y / -torchDir.y);
+		Vec3 ground = LerpV(Vec3(0.42f, 0.48f, 0.36f), Vec3(0.90f, 0.92f, 0.95f), snowCover);
+		Vec3 bounce(1.00f * ground.x, 0.88f * ground.y, 0.68f * ground.z);
+		lights.push_back({ hit + Vec3(0.0f, 0.5f, 0.0f), bounce * 1.1f, 7.0f, -1.0f });
 	}
 
-	// Lit.vs turns the walk phase into the bob; a roll holds it still.
-	DrawParams params;
-	params.phase = (rollTimer > 0.0f) ? 0.0f : walkPhase;
-	params.flash = playerFlash;
-	if (hurtTimer > 0.0f && fmodf(hurtTimer, 0.16f) < 0.08f)
-		params.flash = Maxf(params.flash, 0.35f);
+	std::vector<LanternActor*> lanterns;
+	SceneGraph::Collect(scene.Root(), ACTOR_LANTERN, lanterns);
+	for (size_t i = 0; i < lanterns.size(); ++i)
+	{
+		Vec3 pos = lanterns[i]->WorldPosition() + Vec3(0.0f, 1.45f, 0.0f);
+		lights.push_back({ pos, Vec3(1.00f, 0.70f, 0.38f) * 2.2f, 8.0f, DistXZ(pos, view) });
+	}
 
-	renderer->DrawShadow(playerPos, 0.45f);
-	renderer->DrawModel(MODEL_PLAYER, root, params);
+	std::vector<SleeperActor*> sleepers;
+	SceneGraph::Collect(scene.Root(), ACTOR_SLEEPER, sleepers);
+	for (size_t i = 0; i < sleepers.size(); ++i)
+	{
+		if (sleepers[i]->mote == nullptr) continue;
+		Vec3 pos = sleepers[i]->mote->WorldPosition() + Vec3(0.0f, 1.05f, 0.2f);
+		lights.push_back({ pos, Vec3(0.45f, 0.95f, 0.78f) * 1.2f, 3.5f, DistXZ(pos, view) });
+	}
 
-	if (hasWeapon) DrawWeapon(root);
+	std::vector<DeerActor*> deers;
+	SceneGraph::Collect(scene.Root(), ACTOR_DEER, deers);
+	for (size_t i = 0; i < deers.size(); ++i)
+	{
+		Vec3 facing(sinf(deers[i]->Yaw()), 0.0f, cosf(deers[i]->Yaw()));
+		Vec3 pos = deers[i]->WorldPosition() + facing * 0.7f + Vec3(0.0f, 2.4f, 0.0f);
+		lights.push_back({ pos, Vec3(0.95f, 0.85f, 0.50f) * 1.6f, 6.0f, DistXZ(pos, view) });
+		if (deers[i]->carriesGrandma)
+			lights.push_back({ pos + Vec3(0.0f, 0.3f, 0.0f), Vec3(1.00f, 0.62f, 0.32f) * 1.2f, 4.0f, DistXZ(pos, view) + 0.01f });
+	}
+
+	std::vector<ItemActor*> items = LiveItems();
+	for (size_t i = 0; i < items.size(); ++i)
+	{
+		Vec3 pos = items[i]->WorldPosition() + Vec3(0.0f, 0.5f, 0.0f);
+		lights.push_back({ pos, Vec3(0.70f, 0.95f, 0.75f) * 0.6f, 2.5f, DistXZ(pos, view) });
+	}
+
+	// A creature coming apart lights the ground around it for a moment; it jumps the queue.
+	std::vector<EnemyActor*> enemies;
+	SceneGraph::Collect(scene.Root(), ACTOR_ENEMY, enemies);
+	for (size_t i = 0; i < enemies.size(); ++i)
+	{
+		if (enemies[i]->alive) continue;
+		float k = Saturatef(enemies[i]->stateTimer / kDyingTime);
+		Vec3 pos = enemies[i]->WorldPosition() + Vec3(0.0f, 0.8f, 0.0f);
+		lights.push_back({ pos, Vec3(0.55f, 0.95f, 0.80f) * (2.2f * k), 5.0f, DistXZ(pos, view) - 6.0f });
+	}
+
+	std::sort(lights.begin(), lights.end(), [](const Candidate& a, const Candidate& b) { return a.dist < b.dist; });
+
+	renderer->ClearLights();
+	for (size_t i = 0; i < lights.size(); ++i)
+		renderer->AddLight(lights[i].pos, lights[i].color, lights[i].radius);
 }
 
 void Game::DrawObjective(const char* text)
 {
 	float boxW = Maxf(430.0f, (float)renderer->TextWidth(text, false) + 40.0f);
 	renderer->DrawRectPx(18.0f, 18.0f, boxW, 62.0f, kHudPanel, 0.38f);
-	renderer->DrawTexts(32, 40, "OBJECTIVE", kHudDim, false);
+	renderer->DrawTexts(32, 40, "목표", kHudDim, false);
 	renderer->DrawTexts(32, 64, text, kHudInk, false);
 }
 
@@ -251,12 +430,14 @@ void Game::DrawCommonHud(const char* help)
 	const int w = renderer->GetWidth();
 	const int h = renderer->GetHeight();
 
-	renderer->DrawTexts(24, h - 62, "SPORE EXPOSURE", kHudDim, false);
+	renderer->DrawTexts(24, h - 62, "포자 노출", kHudDim, false);
 	renderer->DrawBarPx(24.0f, (float)h - 54.0f, 220.0f, 12.0f, sporeExposure,
 						Vec3(0.35f, 0.70f, 0.60f), Vec3(0.75f, 0.95f, 0.55f));
 
 	int helpWidth = renderer->TextWidth(help, false);
 	renderer->DrawTexts(w - helpWidth - 24, h - 24, help, kHudDim, false);
+
+	DrawWeatherHud();
 
 	if (!prompt.empty())
 	{
@@ -277,14 +458,19 @@ void Game::DrawCommonHud(const char* help)
 
 void Game::DrawTitleCard(const char* title, const char* subtitle)
 {
-	if (levelTimer >= kTitleDuration) return;
+	DrawTitleCardAt(title, subtitle, levelTimer);
+}
+
+void Game::DrawTitleCardAt(const char* title, const char* subtitle, float t)
+{
+	if (t < 0.0f || t >= kTitleDuration) return;
 
 	const int w = renderer->GetWidth();
 	const int h = renderer->GetHeight();
 
 	float alpha = 1.0f;
-	if (levelTimer < 1.0f) alpha = levelTimer;
-	else if (levelTimer > kTitleDuration - 2.0f) alpha = Saturatef((kTitleDuration - levelTimer) * 0.5f);
+	if (t < 1.0f) alpha = t;
+	else if (t > kTitleDuration - 2.0f) alpha = Saturatef((kTitleDuration - t) * 0.5f);
 
 	int w1 = renderer->TextWidth(title, true);
 	int w2 = renderer->TextWidth(subtitle, false);

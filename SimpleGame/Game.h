@@ -11,8 +11,9 @@
 #include "Renderer.h"
 #include "ChunkMap.h"
 #include "Rpg.h"
+#include "SceneGraph.h"
+#include "GameActors.h"
 
-const float kPlayerRadius = 0.38f;
 const float kInteractRange = 2.3f;
 
 const Vec3 kHudPanel(0.03f, 0.05f, 0.05f);
@@ -20,32 +21,41 @@ const Vec3 kHudInk(0.90f, 0.93f, 0.90f);
 const Vec3 kHudDim(0.62f, 0.68f, 0.65f);
 const Vec3 kHudAccent(0.60f, 0.92f, 0.80f);
 
-struct Prop
+// Mulangae Village over a day and a half. Comments give the step of the design (ContentDesign.md 2).
+enum TutorialStep
 {
-	int   model = 0;
-	Vec3  pos;              // base centre, sitting on the ground
-	Vec3  scale{ 1.0f, 1.0f, 1.0f };
-	float yaw = 0.0f;
-	float emissive = 0.0f;
-	float halfX = 0.0f;     // collision footprint; zero takes no part in collision
-	float halfZ = 0.0f;
+	TUT_WAKE,             // 1 morning: grandmother's first words
+	TUT_FETCH_WATER,      // 1-2 walk to the well and draw water
+	TUT_BRING_WATER,      // 2 back to grandmother
+	TUT_FORAGE,           // 3 radishes and red berries
+	TUT_BRING_FOOD,       // 3
+	TUT_EAT,              // 3 she watches you eat
+	TUT_FETCH_TORCH,      // 4 the shed
+	TUT_BRING_TORCH,      // 4
+	TUT_DUSK,             // 5 evening falls, go home
+	TUT_WATCH_DEER,       // 5
+	TUT_BEDTIME,          // 5
+	TUT_FIND_GRANDMOTHER, // 6 the next morning
+	TUT_READ_LETTER,      // 6
+	TUT_PACK,             // 7 choose what goes in the bag
+	TUT_LEAVE,            // 7 walk south out of the village
+	TUT_DONE
 };
 
-struct Sleeper
+// What the interaction key would act on in the village.
+enum VillageSpot
 {
-	Vec3  pos;
-	float yaw = 0.0f;
-	bool  isGrandma = false;
-	bool  visited = false;
-	float phase = 0.0f;     // breathing offset
-};
-
-enum QuestStage
-{
-	QUEST_FIND_GRANDMOTHER = 0,
-	QUEST_READ_LETTER,
-	QUEST_LEAVE_VILLAGE,
-	QUEST_DONE
+	SPOT_NONE,
+	SPOT_DIALOG,
+	SPOT_LETTER_OPEN,
+	SPOT_GRANDMA,
+	SPOT_LETTER,
+	SPOT_DOOR,
+	SPOT_WELL,
+	SPOT_SHED,
+	SPOT_DEER,
+	SPOT_FORAGE,
+	SPOT_SLEEPER
 };
 
 enum LevelId
@@ -54,7 +64,8 @@ enum LevelId
 	LEVEL_ROUTE
 };
 
-// The opening of Route 32 walks through fighting, levelling up and assigning stats.
+// Route 32, the first outside: fight and grow, keep the body going, let nature show the way,
+// carry the old world, and reach Ginkgo Town (ContentDesign.md 3).
 enum RouteGuide
 {
 	GUIDE_TAKE_PIPE,
@@ -62,50 +73,64 @@ enum RouteGuide
 	GUIDE_ASSIGN_STATS,
 	GUIDE_FIGHT_BOAR,
 	GUIDE_ASSIGN_AGAIN,
+	GUIDE_BUS_STOP,
+	GUIDE_FIND_WATER,
+	GUIDE_REACH_TOWN,
 	GUIDE_EXPLORE
 };
 
-enum EnemyState
+enum Season
 {
-	ENEMY_IDLE,
-	ENEMY_CHASE,
-	ENEMY_WINDUP,
-	ENEMY_STRIKE,
-	ENEMY_RECOVER,
-	ENEMY_DYING
+	SEASON_SPRING,
+	SEASON_SUMMER,
+	SEASON_AUTUMN,
+	SEASON_WINTER,
+	SEASON_COUNT
 };
 
-struct Enemy
+enum Weather
 {
-	int   type = ENEMY_SPORE_MITE;
-	int   level = 1;
-	Vec3  pos;
-	Vec3  home;
-	Vec3  moveTarget;
-	Vec3  strikeDir;
-	Vec3  knockback;
-	float yaw = 0.0f;
-	float health = 1.0f;
-	float maxHealth = 1.0f;
-	int   state = ENEMY_IDLE;
-	float stateTimer = 0.0f;
-	bool  strikeHit = false;
-	bool  alive = true;
-	float flash = 0.0f;
-	int   chunkX = 0;
-	int   chunkZ = 0;
-	int   spawnIndex = -1;  // index into the owning chunk's spawns, -1 when scripted
+	WEATHER_CLEAR,
+	WEATHER_RAIN,
+	WEATHER_SNOW,
+	WEATHER_WIND,     // a gale; in autumn it carries the leaves
+	WEATHER_COUNT
 };
 
-struct WorldItem
+// Rows of the graphics options panel (F4).
+enum OptionRow
 {
-	int   type = ITEM_HERB;
-	Vec3  pos;
-	float phase = 0.0f;
-	bool  taken = false;
-	int   chunkX = 0;
-	int   chunkZ = 0;
-	int   spawnIndex = -1;  // index into the owning chunk's items, -1 for drops and scripted items
+	OPT_PRESET,
+	OPT_SCALE,
+	OPT_MSAA,
+	OPT_SHADOW,
+	OPT_VOLUMETRIC,
+	OPT_PARTICLES,
+	OPT_VSYNC,
+	OPT_FPS,
+	OPT_COUNT
+};
+
+enum QualityPreset
+{
+	PRESET_LOW,
+	PRESET_MEDIUM,
+	PRESET_HIGH,
+	PRESET_ULTRA,
+	PRESET_COUNT      // one past the presets: "custom"
+};
+
+// Frame timing gathered by the main loop, once a second.
+struct PerfStats
+{
+	float    fps = 0.0f;
+	float    lowFps = 0.0f;      // 1% low: the frame rate of the slowest frames
+	float    worstMs = 0.0f;
+	float    updateMs = 0.0f;    // CPU, averaged
+	float    renderMs = 0.0f;
+	GpuTimes gpu;
+	int      drawCalls = 0;
+	int      spikes = 0;         // frames over 33 ms
 };
 
 struct Popup
@@ -113,7 +138,26 @@ struct Popup
 	Vec3  pos;
 	Vec3  color;
 	float timer = 0.0f;
-	char  text[16] = "";
+	char  text[32] = "";
+};
+
+// A mote of light let go when a creature is released; it drifts up and shrinks away.
+struct Wisp
+{
+	Vec3  pos;
+	Vec3  vel;
+	float life = 0.0f;
+	float maxLife = 1.0f;
+};
+
+// Pressed into snow or wet ground, fading over a while.
+struct Footprint
+{
+	Vec3  pos;
+	float yaw = 0.0f;
+	float born = 0.0f;
+	float strength = 0.0f;
+	Vec3  color;
 };
 
 // What has happened to a generated chunk's creatures and finds since it was first visited.
@@ -124,6 +168,8 @@ struct ChunkState
 	int   cz = 0;
 	std::vector<float> respawnAt;   // game time when each spawn may appear again
 	std::vector<bool>  itemTaken;
+	std::vector<bool>  swarmCleared;   // a car's mites driven off once leaves its find behind for good
+	std::vector<float> bushRegrowAt;   // game time when each picked bush fruits again
 };
 
 class Game
@@ -138,38 +184,63 @@ public:
 	void OnKeyDown(unsigned char key);
 	void OnMouseDown();
 
+	// Positive steps pull the view in toward the player, negative ones back out.
+	void ZoomBy(float steps);
+
 	// Demo aid: jump straight to the level after the tutorial.
 	void SkipToRoute();
 
 	bool WantsQuit() const { return quit; }
 
+	// GameMonitor.cpp: a read-only snapshot for the browser monitor
+	std::string MonitorJson() const;
+	void SetPerf(const PerfStats& stats) { perf = stats; }
+
+	// GameOptions.cpp: graphics options, saved to Options.txt when the panel closes
+	void ToggleOptions();
+
 private:
 	// Game.cpp: shared by every level
 	void UpdatePlayer(float dt, const bool* keys);
 	void UpdateCamera(float dt);
-	void SetupCamera();
-	void DrawPlayer();
 	void DrawObjective(const char* text);
 	void DrawCommonHud(const char* help);
 	void DrawTitleCard(const char* title, const char* subtitle);
+	void DrawTitleCardAt(const char* title, const char* subtitle, float t);
 	void ShowMessage(const char* text, float seconds);
+	void GatherLights(const Vec3& view);
 
 	// GameVillage.cpp: Mulangae Village, the tutorial
 	void BuildVillage();
-	void AddProp(int model, const Vec3& pos, const Vec3& scale, float yaw, float halfX, float halfZ);
+	PropActor* AddProp(int model, const Vec3& pos, const Vec3& scale, float yaw, float halfX, float halfZ);
 	void AddHouse(const Vec3& pos, float w, float h, float d, float yaw, int model);
 	void AddTree(const Vec3& pos, float scale);
 	void AddFence(const Vec3& from, const Vec3& to);
+	SleeperActor* AddSleeper(const Vec3& pos, float yaw, bool grandma, float phase);
+	void AddForage(int kind, const Vec3& pos);
 	void UpdateVillage(float dt, const bool* keys);
+	void UpdateVillageStory(float dt);
+	void UpdateDeer(float dt);
 	void ResolveVillageCollisions();
 	void UpdateInteractionTarget();
 	void TryInteract();
-	void DrawVillage();
-	void DrawSleepers();
+	void TalkToGrandmother();
+	void SetTutorial(int next);
+	void Say(const char* const* lines, int count, int next, const char* speaker = "할머니");
+	void AdvanceDialog();
+	bool DialogOpen() const { return dialogIndex < dialogLines.size(); }
+	void Pick(ForageActor& f);
+	void WakeNextMorning();
+	void OpenPack();
+	void HandlePackKey(unsigned char key);
+	void ConfirmPack();
 	void DrawVillageHud();
+	void DrawDialog();
 	void DrawLetterPanel();
-	void DrawEndingCard();
-	const char* ObjectiveText() const;
+	void DrawPackPanel();
+	void DrawVillageFades();
+	void ObjectiveText(char* buf, size_t size) const;
+	void VillageHelp(char* buf, size_t size) const;
 
 	// GameRoute.cpp: Route 32, grown chunk by chunk from the world seed
 	void StartRoute();
@@ -181,112 +252,228 @@ private:
 	void UpdateChunkActivation();
 	void ActivateChunk(int cx, int cz);
 	void DeactivateChunk(ChunkState& state);
+	ChunkActor* EnsureChunk(int cx, int cz);
+	void PrepareChunkView();
 	void ResolveRouteCollisions(Vec3& pos, float radius);
-	void DrawRoute();
+	void UpdateLandmarks(float dt);
+	void UpdateRouteDeer(float dt);
+	void TryRouteInteract();
+	bool NearLanternFire() const;   // close enough to roast, with raw meat in the bag
+	void UpdateRouteForage();
+	void PickRouteBush(ForageActor& bush);
 	void DrawRouteHud();
 	void DrawGuideCard();
 
 	// GameCombat.cpp: attacks, creatures, items and growth
+	std::vector<EnemyActor*> LiveEnemies() const;
+	std::vector<ItemActor*>  LiveItems() const;
 	void Attack();
-	void DamageEnemy(Enemy& e, float amount, const Vec3& push);
-	void KillEnemy(Enemy& e);
+	void DamageEnemy(EnemyActor& e, float amount, const Vec3& push);
+	void KillEnemy(EnemyActor& e);
 	void DamagePlayer(float amount, const Vec3& push);
 	void FallAsleep(const char* reason);
 	void WakeAtSafePoint();
 	void UpdateEnemies(float dt);
-	void UpdateEnemy(Enemy& e, float dt);
+	void UpdateEnemy(EnemyActor& e, float dt);
 	void UpdateItems();
 	void UpdateCombatTimers(float dt);
-	void SpawnEnemy(int type, int enemyLevel, const Vec3& pos, int chunkX, int chunkZ, int spawnIndex);
-	void DropItem(int type, const Vec3& pos, int chunkX, int chunkZ, int spawnIndex);
-	void PickUp(WorldItem& item);
+	EnemyActor* SpawnEnemy(int type, int enemyLevel, const Vec3& pos, int chunkX, int chunkZ, int spawnIndex);
+	ItemActor* DropItem(int type, const Vec3& pos, int chunkX, int chunkZ, int spawnIndex);
+	void PickUp(ItemActor& item);
+	void EquipWeapon();
 	void UseHerb();
-	void UseWater();
 	void GrantXp(int amount);
 	void AddPopup(const Vec3& pos, const char* text, const Vec3& color);
 	void OpenStatPanel();
 	void CloseStatPanel();
 	void HandleStatPanelKey(unsigned char key);
 	void ConfirmStats();
-	void DrawEnemies();
-	void DrawItems();
-	void DrawWeapon(const Mat4& root);
 	void DrawCombatHud();
 	void DrawPopups();
+	void DrawWisps();
 	void DrawStatPanel();
+
+	// GameSurvival.cpp: water, food, warmth, the bag, the relic journal and the torch
+	bool MenuOpen() const;
+	void UpdateSurvival(float dt);
+	void EatFood();
+	void DrinkWater();
+	void ToggleTorch();
+	int  BagCount() const;
+	bool BagHasRoom() const { return BagCount() < kBagCapacity; }
+	void FindRelic(int id);
+	int  UnfoundRelic();
+	void AddInsight(int amount, const char* text);
+	bool HandleMenuKey(unsigned char key);
+	void DrawSurvivalHud();
+	void DrawBagPanel();
+	void DrawJournalPanel();
+
+	void LoadOptions();
+	void SaveOptions() const;
+	void ApplyOptions();
+	void SetPreset(int preset);
+	void HandleOptionsKey(unsigned char key);
+	void DrawOptionsPanel();
+	void DrawFpsOverlay();
+
+	// GameWeather.cpp: seasons turn with the days, and each season rolls its own weather
+	void UpdateWeather(float dt);
+	void AdvanceDay();
+	void RollWeather();
+	float WindAgainst(const Vec3& moveDir) const;   // [-1,1], positive when walking into the wind
+	void DrawWeatherHud();
+
+	// GameFx.cpp: screen moods that follow the story and the body, and the marks left on the ground
+	void UpdateScreenFx(float dt);
+	Vec3 ShakeOffset() const;
+	bool PlayerHidden() const;   // a tree, roof or car stands between the eye and the player
+	void UpdateFootprints();
+	void DrawFootprints();
 
 	Renderer* renderer = nullptr;
 	int   level = LEVEL_VILLAGE;
 	float levelTimer = 0.0f;      // seconds since the current level began
 
-	std::vector<Prop>    props;
-	std::vector<Sleeper> sleepers;
-	Vec3  waterCenter{ -15.0f, 0.03f, -14.0f };
-	float waterSizeX = 22.0f;
-	float waterSizeZ = 18.0f;
-	Vec3  letterPos;
-	int   stage = QUEST_FIND_GRANDMOTHER;
+	SceneGraph   scene;
+	Actor*       worldNode = nullptr;   // holds the current level, ahead of the player in draw order
+	Actor*       levelNode = nullptr;
+	PlayerActor* player = nullptr;
+	CameraActor* camera = nullptr;
+
+	WaterActor*   water = nullptr;
+	PropActor*    letter = nullptr;
+	ExitActor*    villageExit = nullptr;
+	NpcActor*     grandmaNpc = nullptr;      // awake, the first day
+	SleeperActor* grandmaSleeper = nullptr;  // asleep, the next morning
+	DeerActor*    deer = nullptr;
+	Vec3  homeDoor;
+	Vec3  wellPos;
+	Vec3  shedDoor;
+	int   tutorial = TUT_WAKE;
+	int   day = 1;
+	int   radishes = 0;
+	int   redBerries = 0;
+	int   mealsBaseline = 0;
+	bool  deerWatched = false;
+	bool  riceEaten = false;
+	bool  sleepAfterDialog = false;
 	int   fragments = 0;
-	int   fragmentGoal = 3;
+	int   fragmentGoal = 4;
 	bool  letterOpen = false;
-	bool  letterFound = false;
-	float endingTimer = -1.0f;
-	int   targetSleeper = -1;     // index into sleepers, -1 if none
-	bool  targetLetter = false;
+	float sleepTimer = -1.0f;         // >= 0 while the night passes
+	float transitionTimer = -1.0f;    // >= 0 while leaving the village
+	float dayCardTimer = -1.0f;       // >= 0 while "the next morning" shows
+	float routeIntroHaze = 0.0f;      // the fog that lifts as Route 32 opens
+	float sporeVisual = 0.55f;        // density of the drawn spore field
+	int   targetSpot = SPOT_NONE;
+	SleeperActor* targetSleeper = nullptr;
+	ForageActor*  targetForage = nullptr;
+
+	std::vector<std::string> dialogLines;
+	std::string dialogSpeaker;
+	size_t dialogIndex = 0;
+	int    dialogNext = -1;           // tutorial step to enter once the dialog closes
+
+	int   packHave[ITEM_TYPE_COUNT] = {};
+	int   packTake[ITEM_TYPE_COUNT] = {};
+	bool  packTorch = true;
+	int   packCursor = 0;
 
 	ChunkMap routeMap;
 	int   playerChunkX = 0;
 	int   playerChunkZ = 0;
-	Vec3  safePoint;
-	Vec3  lanternPos;
+	Actor*        chunkGroup = nullptr;
+	Actor*        itemGroup = nullptr;
+	Actor*        enemyGroup = nullptr;
+	Actor*        forageGroup = nullptr;
+	LanternActor* lantern = nullptr;
+	Actor*        safePoint = nullptr;   // where the long sleep ends
+	WaterActor*   reservoir = nullptr;   // hidden east of the road; the lantern deer knows the way
+	bool  busQueueSeen = false;  // the husks lined up at the bus stop, still waiting
+	bool  reservoirFound = false;
+	bool  townReached = false;
+	float townCardTimer = -1.0f;
+	float deerLeaveTimer = -1.0f;
+	std::unordered_map<uint64_t, ChunkActor*> chunkActors;
 	std::unordered_map<uint64_t, ChunkState> chunkStates;
 	int   guide = GUIDE_TAKE_PIPE;
 	int   guideBaseline = 0;      // counter value when the current guide step began
 
-	Vec3  playerPos{ 2.0f, 0.0f, 1.5f };
-	float playerYaw = kPi;
-	float walkPhase = 0.0f;
-	float rollTimer = 0.0f;       // > 0 while rolling
-	float rollCooldown = 0.0f;
-	float rollAngle = 0.0f;
-	Vec3  rollDir;
-
 	CharacterStats stats;
 	float health = 76.0f;
-	bool  hasWeapon = false;
-	int   inventory[ITEM_TYPE_COUNT] = { 0, 0, 0, 0 };
-	float attackTimer = 0.0f;     // cooldown until the next swing
-	float swingTimer = 0.0f;      // > 0 while the swing plays
-	float hurtTimer = 0.0f;       // invulnerable while > 0
-	float playerFlash = 0.0f;
+	int   inventory[ITEM_TYPE_COUNT] = {};
+
+	static const int kBagCapacity = 8;
+	float waterMeter = 60.0f;     // [0,100]
+	float foodMeter = 35.0f;      // [0,100]
+	float warmthMeter = 100.0f;   // [0,100], only once warmthActive
+	bool  survivalShown = false;  // the tutorial brings the meters in at the well
+	bool  warmthActive = false;
+	float routeTime = 0.0f;       // seconds spent on Route 32
+	int   natureInsight = 0;
+	bool  relicFound[kRelicCount] = {};
+	bool  torchOwned = false;
+	bool  torchOn = false;
+	float torchBattery = 100.0f;
+	bool  bagOpen = false;
+	bool  journalOpen = false;
+	bool  packOpen = false;       // the departure: choosing what goes in the bag
+	int   mealsEaten = 0;
+	bool  enemySeen[ENEMY_TYPE_COUNT] = {};
 	float deathTimer = -1.0f;     // >= 0 while sinking into the long sleep
 	float levelUpTimer = 0.0f;
+	float hitStop = 0.0f;         // > 0 while a landed blow freezes the world
 	Rng   combatRng{ 0x5EED5EEDULL };
+	Rng   fxRng{ 0xF0CA11ULL };      // looks only; never touches a gameplay roll
 
-	std::vector<Enemy>     enemies;
-	std::vector<WorldItem> worldItems;
-	std::vector<Popup>     popups;
+	std::vector<Popup> popups;
+	std::vector<Wisp>  wisps;
 
 	bool  statPanelOpen = false;
 	int   statCursor = 0;
 	int   pendingPoints[STAT_COUNT] = { 0, 0, 0, 0 };
 
 	int   kills[ENEMY_TYPE_COUNT] = { 0, 0, 0 };
-	int   pickups[ITEM_TYPE_COUNT] = { 0, 0, 0, 0 };
+	int   pickups[ITEM_TYPE_COUNT] = {};
 	int   herbsUsed = 0;
 	int   statConfirmations = 0;
 
-	Vec3  camTarget;
-	float camYaw = DegToRad(45.0f);
-	float camPitch = DegToRad(30.0f);
-	float camDistance = 55.0f;
-	float orthoHeight = 20.0f;
-
 	float time = 0.0f;
+	int   tick = 0;               // updates run while the world was not paused
 	float timeOfDay = 0.27f;      // [0,1), 0 is midnight
 	float dayLength = 240.0f;     // real seconds per in-game day
 	float timeScale = 1.0f;
 	float sporeExposure = 0.15f;  // [0,1]
+
+	Rng   weatherRng{ 0 };        // reseeded from the clock, so every run starts in its own season
+	int   season = SEASON_SPRING;
+	int   seasonDay = 0;          // whole days spent in the current season
+	int   weather = WEATHER_CLEAR;
+	float weatherTimer = 60.0f;   // game seconds until the next roll
+	float rainLevel = 0.0f;       // [0,1], each eases toward the current weather
+	float snowLevel = 0.0f;
+	float windLevel = 0.0f;
+	float windAngle = 0.0f;       // direction the wind blows toward, on the XZ plane
+	float windDriftX = 0.0f;      // how far the wind has carried the air, for the particles
+	float windDriftZ = 0.0f;
+	float snowCover = 0.0f;       // [0,1] snow lying on the ground
+	float wetness = 0.0f;         // [0,1] rain soaked into the ground
+	float seasonWeight[SEASON_COUNT] = { 1.0f, 0.0f, 0.0f, 0.0f };   // eases between seasons
+
+	ScreenFx screenFx;
+	float hurtFlash = 0.0f;       // [0,1] the red at the edges from the last blow, fading
+	float shake = 0.0f;           // [0,1] camera shake from the last blow
+	float cutaway = 0.0f;         // [0,1] how open the view through occluders is
+	float viewHeight = 20.0f;     // world height of the screen the camera eases toward
+	std::vector<Footprint> footprints;
+	Vec3  lastPrintPos;
+	bool  printLeft = false;
+
+	PerfStats perf;
+	bool  optionsOpen = false;
+	int   optionsCursor = 0;
+	int   optionChoice[OPT_COUNT] = { PRESET_HIGH, 4, 2, 2, 1, 3, 0, 1 };   // vsync on, FPS hidden
 
 	std::string message;
 	float messageTimer = 0.0f;

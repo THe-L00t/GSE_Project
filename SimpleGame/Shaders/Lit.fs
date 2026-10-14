@@ -9,10 +9,12 @@ in vec3  v_Normal;
 in vec3  v_Color;
 in vec3  v_Local;
 in float v_Glow;
+in vec3  v_Tint;
+in float v_Emissive;
+in float v_Flash;
+in float v_Dissolve;
+in float v_Cutaway;
 
-uniform vec3  u_Tint;
-uniform float u_Emissive;
-uniform float u_Flash;
 uniform int   u_Mode;
 uniform vec3  u_FogOrigin;      // camera target; fog thickens away from it
 uniform float u_Time;
@@ -23,6 +25,26 @@ uniform vec4  u_NeighborStage;  // -x, +x, -z, +z
 uniform vec2  u_ChunkCenter;
 uniform float u_ChunkSize;      // zero turns neighbour blending off
 uniform vec3  u_Damp;           // x, z, strength
+uniform float u_Road;           // 1 near the village; the road wears away to 0 far out
+
+const int kMaxLights = 8;
+uniform int   u_LightCount;
+uniform vec4  u_LightPos[kMaxLights];     // xyz position, w radius
+uniform vec3  u_LightColor[kMaxLights];
+
+// Fireflies near the middle of the view, followed on the CPU: xyz position, w brightness.
+const int kMaxGlows = 12;
+uniform int   u_GlowCount;
+uniform vec4  u_GlowPos[kMaxGlows];
+
+uniform vec4  u_Cutaway;        // player's feet xyz, w how open the view through occluders is
+
+uniform vec4  u_TorchPos;       // xyz, w = 1 while the torch is lit
+uniform vec3  u_TorchDir;
+
+uniform sampler2DShadow u_ShadowMap;
+uniform mat4  u_LightViewProj;
+uniform float u_ShadowOn;
 
 layout(location = 0) out vec4 FragColor;
 
@@ -33,16 +55,16 @@ float hash21(vec2 p)
 	return fract(p.x * p.y);
 }
 
+uniform sampler2D u_Noise;      // one random value per lattice cell, 256x256, repeating
+
+// One filtered fetch instead of four hashes: sampling between the two texel centres with a
+// smoothstepped offset gives the same smooth value noise, and the ground calls it ~30 times a pixel.
 float valueNoise(vec2 p)
 {
 	vec2 i = floor(p);
 	vec2 f = fract(p);
 	f = f * f * (3.0 - 2.0 * f);
-	float a = hash21(i);
-	float b = hash21(i + vec2(1.0, 0.0));
-	float c = hash21(i + vec2(0.0, 1.0));
-	float d = hash21(i + vec2(1.0, 1.0));
-	return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+	return texture(u_Noise, (i + f + 0.5) / 256.0).r;
 }
 
 float fbm(vec2 p)
@@ -79,6 +101,115 @@ float BlendedStage(vec2 p)
 	return mix(stage, sz, wz);
 }
 
+// Slow cloud shadows drifting over everything; they keep large flat areas alive.
+float CloudShade(vec2 p)
+{
+	float c = fbm(p * 0.035 + vec2(u_Time * 0.012, u_Time * 0.007));
+	return mix(0.62, 1.0, smoothstep(0.38, 0.62, c));
+}
+
+// Sun visibility from the shadow map: 3x3 hardware-filtered taps, faded out at the map's border.
+float SunShadow(vec3 pos, vec3 n)
+{
+	if (u_ShadowOn < 0.5) return 1.0;
+
+	vec4 lp = u_LightViewProj * vec4(pos + n * 0.05, 1.0);
+	vec3 sc = lp.xyz / lp.w * 0.5 + 0.5;
+	if (sc.x <= 0.0 || sc.x >= 1.0 || sc.y <= 0.0 || sc.y >= 1.0 || sc.z >= 1.0) return 1.0;
+
+	vec2 texel = 1.0 / vec2(textureSize(u_ShadowMap, 0));
+	float lit = 0.0;
+	for (int y = -1; y <= 1; ++y)
+	{
+		for (int x = -1; x <= 1; ++x)
+			lit += texture(u_ShadowMap, vec3(sc.xy + vec2(float(x), float(y)) * texel * 1.5, sc.z - 0.0005));
+	}
+	lit /= 9.0;
+
+	float border = min(min(sc.x, 1.0 - sc.x), min(sc.y, 1.0 - sc.y));
+	return mix(1.0, lit, smoothstep(0.0, 0.06, border));
+}
+
+vec3 PointLights(vec3 pos, vec3 n)
+{
+	vec3 sum = vec3(0.0);
+	for (int i = 0; i < kMaxLights; ++i)
+	{
+		if (i >= u_LightCount) break;
+		vec3 toLight = u_LightPos[i].xyz - pos;
+		float d = length(toLight);
+		float range = u_LightPos[i].w;
+		float falloff = clamp(1.0 - d / range, 0.0, 1.0);
+		falloff *= falloff;
+		float ndl = clamp(dot(n, toLight / max(d, 0.001)) * 0.6 + 0.4, 0.0, 1.0);
+		sum += u_LightColor[i] * falloff * ndl;
+	}
+	return sum;
+}
+
+const float kCutRadius = 1.1;   // the player and a little of the ground around them
+
+float CapsuleSdf(vec3 p, vec3 a, vec3 b, float radius)
+{
+	vec3 pa = p - a;
+	vec3 ba = b - a;
+	float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+	return length(pa - ba * h) - radius;
+}
+
+// Sphere-traces a capsule around the player from this fragment, away from the eye. Reaching it means the
+// fragment stands between the eye and the player; the closest pass of the ray gives a soft edge.
+// The view is orthographic, so every ray runs the same way and the hole is a cylinder.
+float CutawayMask(vec3 pos)
+{
+	vec3 toEye = normalize(u_CamPos - u_FogOrigin);
+	vec3 a = u_Cutaway.xyz + vec3(0.0, 0.3, 0.0);
+	vec3 b = u_Cutaway.xyz + vec3(0.0, 1.7, 0.0);
+
+	// Only what is nearer the eye than the player can hide them.
+	if (dot(pos - (a + b) * 0.5, toEye) < 0.2) return 0.0;
+
+	float t = 0.0;
+	float closest = 1e3;
+	for (int i = 0; i < 32; ++i)
+	{
+		float d = CapsuleSdf(pos - toEye * t, a, b, kCutRadius);
+		closest = min(closest, d);
+		if (d < 0.01) break;
+		t += max(d * 0.8, 0.05);
+		if (t > 40.0) break;
+	}
+	return 1.0 - smoothstep(0.0, 0.35, closest);
+}
+
+// Each firefly leaves a small yellow-green pool of light on whatever is just below it.
+vec3 FireflyGlow(vec3 pos)
+{
+	float sum = 0.0;
+	for (int i = 0; i < kMaxGlows; ++i)
+	{
+		if (i >= u_GlowCount) break;
+		float d = length(u_GlowPos[i].xyz - pos);
+		float falloff = clamp(1.0 - d / 2.4, 0.0, 1.0);
+		sum += falloff * falloff * u_GlowPos[i].w;
+	}
+	return vec3(0.85, 1.00, 0.45) * sum * 0.8;
+}
+
+// A warm cone from the hand torch, soft at its rim. The light it throws back off the ground is a
+// separate point light added by the game.
+vec3 TorchLight(vec3 pos, vec3 n)
+{
+	if (u_TorchPos.w < 0.5) return vec3(0.0);
+	vec3 toLight = u_TorchPos.xyz - pos;
+	float d = length(toLight);
+	vec3 l = toLight / max(d, 0.001);
+	float cone = smoothstep(0.84, 0.95, dot(-l, u_TorchDir));
+	float falloff = clamp(1.0 - d / 14.0, 0.0, 1.0);
+	float ndl = clamp(dot(n, l) * 0.7 + 0.3, 0.0, 1.0);
+	return vec3(1.00, 0.88, 0.68) * 2.6 * cone * falloff * falloff * ndl;
+}
+
 void main()
 {
 	Env env = EnvAt(u_TimeOfDay);
@@ -92,15 +223,41 @@ void main()
 	if (u_Mode == 3)
 	{
 		float r = length(v_Local.xz) * 2.0;
-		float alpha = (1.0 - smoothstep(0.3, 1.0, r)) * 0.38 * (1.0 - fog);
-		FragColor = vec4(0.0, 0.0, 0.0, alpha);
+		// With real shadows the blob only needs to add a soft contact darkening.
+		// Footprints use the same disc, with their own colour and strength and a firmer edge.
+		bool print = v_Emissive > 0.0;
+		float strength = print ? v_Emissive : mix(0.38, 0.22, u_ShadowOn);
+		float alpha = (1.0 - smoothstep(print ? 0.55 : 0.3, 1.0, r)) * strength * (1.0 - fog);
+		FragColor = vec4(print ? v_Tint : vec3(0.0), alpha);
 		return;
 	}
 
+	// A released creature comes apart into spore light from the feet up; the edge of the cut glows.
+	float release = 0.0;
+	if (u_Mode == 0 && v_Dissolve > 0.0)
+	{
+		float cut = valueNoise(v_Local.xz * 6.0 + vec2(v_Local.y * 4.3, -v_Local.y * 3.1)) * 0.7
+				  + clamp(v_Local.y / 1.6, 0.0, 1.0) * 0.3;
+		float gone = v_Dissolve * 1.02;
+		if (cut < gone) discard;
+		release = 1.0 - smoothstep(0.0, 0.08, cut - gone);
+	}
+
+	// A tree or roof in front of the player opens up; dithered, so the hole thins out at its edge instead of
+	// ending on a hard line, and what is left of the edge picks up a faint spore light.
+	float seeRim = 0.0;
+	if (u_Mode == 0 && v_Cutaway > 0.5 && u_Cutaway.w > 0.001)
+	{
+		float opening = CutawayMask(v_WorldPos) * u_Cutaway.w;
+		if (opening > hash21(gl_FragCoord.xy)) discard;
+		seeRim = opening;
+	}
+
 	vec3 n = normalize(v_Normal);
-	vec3 base = v_Color * u_Tint;
-	float emissive = u_Emissive + v_Glow;
+	vec3 base = v_Color * v_Tint;
+	float emissive = v_Emissive + v_Glow;
 	float gloss = 0.0;
+	vec3 reflected = vec3(0.0);     // what still water mirrors, added after the lighting
 
 	if (u_Mode == 1)
 	{
@@ -116,7 +273,7 @@ void main()
 		vec3 grass    = vec3(0.24, 0.34, 0.24);
 		vec3 forest   = vec3(0.13, 0.22, 0.15);
 
-		float road = (1.0 - smoothstep(1.9, 3.2, abs(p.x - roadCenter(p.y)))) * (1.0 - overgrowth * 0.6);
+		float road = (1.0 - smoothstep(1.9, 3.2, abs(p.x - roadCenter(p.y)))) * (1.0 - overgrowth * 0.6) * u_Road;
 		vec3 soil = mix(grass, moss, smoothstep(0.35 - overgrowth * 0.3, 0.75 - overgrowth * 0.3, patchMask));
 		vec3 track = mix(dirt, concrete, smoothstep(0.4, 0.7, grain) * (1.0 - overgrowth));
 
@@ -126,24 +283,107 @@ void main()
 		base = mix(base, forest, smoothstep(0.55, 1.0, overgrowth) * 0.5 * patchMask);
 		base *= 0.85 + 0.30 * grain;
 
+		// Fine detail: grass tufts off the road, pebbles and cracks on it.
+		float tuft = valueNoise(p * vec2(4.1, 1.3)) * valueNoise(p * vec2(1.2, 3.7));
+		base *= mix(1.0, 0.80 + 0.35 * tuft, 1.0 - road);
+		float pebble = smoothstep(0.78, 0.86, valueNoise(p * 2.6 + 31.0));
+		base = mix(base, base * 1.35 + vec3(0.03), pebble * road * 0.6);
+		float crack = 1.0 - smoothstep(0.0, 0.035, abs(valueNoise(p * 0.9 + 7.0) - 0.5));
+		base *= 1.0 - crack * road * (1.0 - overgrowth) * 0.35;
+
 		// Damp low ground near water reads darker.
 		float damp = (1.0 - smoothstep(6.0, 26.0, length(p - u_Damp.xy))) * u_Damp.z;
 		base = mix(base, base * vec3(0.78, 0.86, 0.92), damp * 0.5);
+
+		// Seasons: lush summer grass, autumn yellowing under drifts of fallen leaves, a dull winter.
+		float field = 1.0 - road;
+		base = mix(base, base * vec3(0.92, 1.12, 0.90), u_Season.x * 0.5 * field);
+		base = mix(base, base * vec3(1.18, 0.96, 0.68), u_Season.y * 0.55 * field);
+		// The season and weather terms are skipped outright while they are off: the branches are uniform.
+		if (u_Season.y > 0.005)
+		{
+			float litter = smoothstep(0.45, 0.70, fbm(p * 0.6 + 5.0)) * u_Season.y;
+			vec3 leafColor = mix(vec3(0.44, 0.22, 0.09), vec3(0.52, 0.40, 0.14), valueNoise(p * 3.1));
+			base = mix(base, leafColor * (0.8 + 0.4 * grain), litter * (0.65 - 0.35 * road));
+		}
+		float baseLuma = dot(base, vec3(0.299, 0.587, 0.114));
+		base = mix(base, vec3(baseLuma) * vec3(0.95, 0.97, 1.0), u_Season.z * 0.35);
+
+		// Rain soaks in: darker ground, and puddles that catch the light.
+		if (u_Weather.w > 0.005)
+		{
+			float puddle = smoothstep(0.62, 0.78, valueNoise(p * 0.45 + 3.0)) * u_Weather.w;
+			base *= 1.0 - 0.25 * u_Weather.w - 0.20 * puddle;
+			gloss = puddle * 0.8;
+		}
+
+		// Snow lies in drifts first, then covers everything; the road keeps its wheel ruts longest.
+		if (u_Season.w > 0.001)
+		{
+			float drift = fbm(p * 0.22 + 41.0) * 0.6 + grain * 0.4;
+			float cover = u_Season.w * (1.0 - 0.25 * road);
+			float snow = smoothstep(1.0 - cover - 0.08, 1.0 - cover + 0.08, drift) * smoothstep(0.0, 0.05, cover);
+			base = mix(base, vec3(0.84, 0.88, 0.93) * (0.92 + 0.12 * grain), snow);
+			gloss *= 1.0 - snow;
+		}
 		emissive = 0.0;
 	}
 	else if (u_Mode == 2)
 	{
-		// Reservoir. Ripple normals only, no reflection pass.
+		// Reservoir. Ripple normals, and a reflection of the sky, the sun and the lamps without a second pass.
 		vec2 p = v_WorldPos.xz;
 		float w1 = sin(p.x * 1.30 + u_Time * 0.75);
 		float w2 = sin(p.y * 1.70 - u_Time * 0.55);
 		float w3 = sin((p.x + p.y) * 0.65 + u_Time * 0.35);
 		n = normalize(vec3(w1 * 0.05 + w3 * 0.03, 1.0, w2 * 0.05 + w3 * 0.03));
 
-		float fres = pow(1.0 - clamp(dot(n, normalize(u_CamPos - v_WorldPos)), 0.0, 1.0), 3.0);
-		base = mix(vec3(0.08, 0.15, 0.17), env.skyColor * 0.9, 0.35 + fres * 0.55);
-		gloss = 1.0;
+		vec3 eye = normalize(u_CamPos - v_WorldPos);
+		float fres = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 3.0);
+
+		// Deeper toward the middle, with a pale lapping band along the shore.
+		float edge = max(abs(v_Local.x), abs(v_Local.z)) * 2.0;
+		vec3 deep = mix(vec3(0.05, 0.11, 0.13), vec3(0.10, 0.18, 0.18), smoothstep(0.4, 1.0, edge));
+		base = mix(deep, env.skyColor * 0.9, 0.20 + fres * 0.30);
+
+		// The sky seen in the water: hazy at the horizon, clearer overhead, stronger at a grazing angle.
+		vec3 r = reflect(-eye, n);
+		vec3 sky = mix(env.fogColor, env.skyColor * 1.5, smoothstep(0.0, 0.7, r.y));
+		reflected = sky * (0.25 + 0.55 * fres);
+		reflected += env.sunColor * (pow(max(dot(r, env.sunDir), 0.0), 220.0) * 2.5 + pow(max(dot(r, env.sunDir), 0.0), 12.0) * 0.15);
+
+		// Lanterns and the deer's light stretch into broken streaks across the ripples.
+		for (int i = 0; i < kMaxLights; ++i)
+		{
+			if (i >= u_LightCount) break;
+			vec3 toLight = u_LightPos[i].xyz - v_WorldPos;
+			float d = length(toLight);
+			float reach = clamp(1.0 - d / (u_LightPos[i].w * 2.5), 0.0, 1.0);
+			reflected += u_LightColor[i] * pow(max(dot(r, toLight / max(d, 0.001)), 0.0), 40.0) * reach * 0.8;
+		}
+
+		float lap = 0.5 + 0.5 * sin(edge * 60.0 - u_Time * 1.6);
+		float foam = smoothstep(0.90, 1.0, edge) * (0.55 + 0.45 * lap);
+		base = mix(base, vec3(0.55, 0.62, 0.60), foam * 0.45);
+		reflected *= 1.0 - foam * 0.6;
+		gloss = 0.4;   // the mirrored sun above carries most of the highlight now
 		emissive = 0.0;
+	}
+
+	if (u_Mode == 0 && emissive < 0.3)
+	{
+		// Leaves turn in autumn and dull in winter; anything glowing keeps its colour.
+		float greenness = base.g - max(base.r, base.b);
+		float foliage = smoothstep(0.015, 0.07, greenness);
+		float luma = dot(base, vec3(0.299, 0.587, 0.114));
+		float tone = hash21(floor(v_WorldPos.xz * 0.35));
+		vec3 autumnLeaf = mix(vec3(0.66, 0.26, 0.09), vec3(0.74, 0.56, 0.14), tone) * luma * 2.3;
+		base = mix(base, autumnLeaf, foliage * u_Season.y * 0.85);
+		base = mix(base, vec3(luma) * vec3(0.90, 0.96, 0.92), foliage * u_Season.z * 0.45);
+
+		// Rain darkens, and snow settles on whatever faces the sky.
+		base *= 1.0 - 0.15 * u_Weather.w;
+		float settle = smoothstep(0.55, 0.85, n.y) * u_Season.w;
+		base = mix(base, vec3(0.86, 0.89, 0.94), settle * 0.9);
 	}
 
 	// Wrapped diffuse keeps the shadow side readable and soft.
@@ -151,23 +391,41 @@ void main()
 	float wrap = clamp(ndl * 0.5 + 0.5, 0.0, 1.0);
 	wrap *= wrap;
 
+	float sunVis = CloudShade(v_WorldPos.xz) * SunShadow(v_WorldPos, n);
+
+	// Models darken toward the ground they stand on, which seats them in the scene.
+	float ao = 1.0;
+	if (u_Mode == 0) ao = mix(0.55, 1.0, smoothstep(0.0, 0.9, v_WorldPos.y));
+
+	// Lanterns and spore lights matter more once the sun is down.
+	float night = 1.0 - smoothstep(0.10, 0.60, env.sunDir.y);
+	vec3 lamp = (PointLights(v_WorldPos, n) + TorchLight(v_WorldPos, n)) * (0.45 + 0.55 * night) + FireflyGlow(v_WorldPos);
+
+	vec3 viewDir = normalize(u_CamPos - v_WorldPos);
 	vec3 ambient = mix(env.groundColor, env.skyColor, n.y * 0.5 + 0.5);
-	vec3 color = base * (ambient + env.sunColor * wrap);
+	vec3 color = base * (ambient * ao + env.sunColor * wrap * sunVis + lamp);
+
+	if (u_Mode == 0)
+	{
+		// Rim light outlines silhouettes against the ground, tinted by the sky.
+		float rim = pow(1.0 - clamp(dot(n, viewDir), 0.0, 1.0), 3.0);
+		color += (env.skyColor * 0.6 + env.sunColor * 0.25) * rim * 0.35 * ao;
+	}
 
 	if (gloss > 0.0)
 	{
-		vec3 viewDir = normalize(u_CamPos - v_WorldPos);
 		vec3 halfDir = normalize(viewDir + env.sunDir);
 		float spec = pow(max(dot(n, halfDir), 0.0), 90.0);
-		color += env.sunColor * spec * 0.9;
+		color += env.sunColor * spec * 0.9 * sunVis;
 	}
 
-	color += base * emissive;
-	color = mix(color, vec3(1.0, 0.95, 0.85), clamp(u_Flash, 0.0, 1.0));
+	color += base * emissive + reflected;
+	color = mix(color, vec3(1.0, 0.95, 0.85), clamp(v_Flash, 0.0, 1.0));
 
 	// Muted palette: only spores and light are allowed to be saturated.
 	float luma = dot(color, vec3(0.299, 0.587, 0.114));
 	color = mix(vec3(luma), color, env.saturation);
+	color += vec3(0.55, 0.95, 0.80) * (release * 2.2 + seeRim * 0.25);
 
 	color = mix(color, env.fogColor, fog);
 

@@ -35,8 +35,31 @@ enum ModelId
 	MODEL_RELIC,
 	MODEL_SHADOW,
 	MODEL_GROUND,
+	MODEL_GRANDMA,
+	MODEL_SHED,
+	MODEL_GARDEN_BED,
+	MODEL_VEGETABLE,
+	MODEL_BERRY_RED,
+	MODEL_BERRY_PALE,
+	MODEL_DEER,
+	MODEL_CANNED_FOOD,
+	MODEL_BUS_STOP,
+	MODEL_GINKGO,
+	MODEL_POLE,
+	MODEL_MEAT,
+	MODEL_COOKED_MEAT,
+	MODEL_WISP,
 	MODEL_COUNT
 };
+
+// How far a model reaches around and above its origin, in its own units, when it could hide the player.
+// Zero for models that are never cut away to show what stands behind them.
+struct OccluderSize
+{
+	float radius;
+	float height;
+};
+OccluderSize ModelOccluder(int id);
 
 const char* ModelName(int id);
 ModelRecipe BuildRecipe(int id);

@@ -1,7 +1,6 @@
 #include "stdafx.h"
 #include "Game.h"
 
-#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -17,43 +16,110 @@ namespace
 
 	const int kStreamRadius = 2;   // chunks kept generated around the player
 	const int kSimRadius = 1;      // chunks whose creatures and finds are live
-	const int kDrawRadius = 1;     // chunks drawn around the camera; covers the orthographic view
 
-	const float kLanternRadius = 4.5f;
 	const float kSleepDuration = 2.2f;
 	const float kSporeDrain = 4.0f;  // health per second once exposure is full
 
 	const int kGuideMites = 3;
+
+	const float kBushRegrow = 180.0f;   // seconds until a picked bush fruits again
+
+	// Share of the bushes that fruit in each season; under the snow only a few hold on.
+	const float kBushShare[SEASON_COUNT] = { 0.6f, 1.0f, 0.9f, 0.15f };
 }
 
 void Game::StartRoute()
 {
 	level = LEVEL_ROUTE;
 	levelTimer = 0.0f;
-	endingTimer = -1.0f;
+	transitionTimer = -1.0f;
+	sleepTimer = -1.0f;
+	dayCardTimer = -1.0f;
+	routeIntroHaze = 1.0f;
+	sporeVisual = 0.55f;
+	timeScale = 1.0f;
+	tutorial = TUT_DONE;
 	letterOpen = false;
+	packOpen = false;
+	survivalShown = true;
+	dialogLines.clear();
+	dialogIndex = 0;
+	dialogNext = -1;
 	prompt.clear();
+
+	levelNode->Destroy();
+	water = nullptr;
+	letter = nullptr;
+	villageExit = nullptr;
+	grandmaNpc = nullptr;
+	grandmaSleeper = nullptr;
+	deer = nullptr;
+	targetSleeper = nullptr;
+	targetForage = nullptr;
+	targetSpot = SPOT_NONE;
+
+	// Chunks first and creatures last: the order they are drawn in.
+	levelNode = worldNode->AddChild(new Actor(ACTOR_NODE));
+	chunkGroup = levelNode->AddChild(new Actor(ACTOR_NODE));
+	lantern = levelNode->AddChild(new LanternActor());
+	lantern->SetPosition(Vec3(2.5f, 0.0f, -8.5f));
+	safePoint = levelNode->AddChild(new Actor(ACTOR_SAFE_POINT));
+	safePoint->SetPosition(Vec3(0.0f, 0.0f, -7.0f));
+	itemGroup = levelNode->AddChild(new Actor(ACTOR_NODE));
+	enemyGroup = levelNode->AddChild(new Actor(ACTOR_NODE));
+	forageGroup = levelNode->AddChild(new Actor(ACTOR_NODE));
+
+	reservoir = levelNode->AddChild(new WaterActor(kReservoirSizeX, kReservoirSizeZ));
+	reservoir->SetPosition(Vec3(kReservoirCenter.x, 0.03f, kReservoirCenter.z));
+	reservoirFound = false;
+	townReached = false;
+	townCardTimer = -1.0f;
+	deerLeaveTimer = -1.0f;
+	routeTime = 0.0f;
+	warmthActive = false;
+
+	// The finds the road is built around. They wait however long the player takes.
+	if (!relicFound[RELIC_PEACHES])
+	{
+		ItemActor* can = DropItem(ITEM_CANNED_FOOD, Vec3(RoadCenter(kBusStopZ) + 3.7f, 0.0f, kBusStopZ), 0, 0, -1);
+		can->landmark = true;
+	}
+	// Husks queue at the shelter, facing the road, for a bus that never came back.
+	busQueueSeen = false;
+	for (int i = 0; i < 3; ++i)
+	{
+		float z = kBusStopZ - 2.4f - 1.5f * (float)i;
+		EnemyActor* husk = SpawnEnemy(ENEMY_HUSK, 1, Vec3(RoadCenter(z) + 4.6f, 0.0f, z), 0, kBusStopChunkZ, -1);
+		husk->holdsPlace = true;
+		husk->homeYaw = -kPi * 0.5f;
+		husk->SetYaw(husk->homeYaw);
+	}
+
+	if (!relicFound[RELIC_BADGE])
+	{
+		ItemActor* badge = DropItem(ITEM_RELIC, Vec3(RoadCenter(kTownGateZ) + 8.5f, 0.0f, kTownGateZ + 4.0f), 0, 0, -1);
+		badge->relicId = RELIC_BADGE;
+		badge->landmark = true;
+	}
 
 	uint64_t seed = kRouteSeed != 0 ? kRouteSeed : MixSeed((uint64_t)std::time(nullptr));
 	routeMap.Reset(seed);
+	chunkActors.clear();
 	chunkStates.clear();
-	enemies.clear();
-	worldItems.clear();
 	popups.clear();
+	wisps.clear();
+	footprints.clear();
 
-	safePoint = Vec3(0.0f, 0.0f, -7.0f);
-	lanternPos = Vec3(2.5f, 0.0f, -8.5f);
-
-	playerPos = safePoint;
-	playerYaw = 0.0f;
-	rollTimer = 0.0f;
-	rollAngle = 0.0f;
-	camTarget = playerPos;
+	player->SetPosition(safePoint->Position());
+	player->SetYaw(0.0f);
+	player->rollTimer = 0.0f;
+	player->rollAngle = 0.0f;
+	camera->SetPosition(player->Position());
 	health = MaxHealth(stats);
 	deathTimer = -1.0f;
 	sporeExposure = Minf(sporeExposure, 0.3f);
 
-	if (!hasWeapon) DropItem(ITEM_RUSTY_PIPE, Vec3(0.5f, 0.0f, -3.0f), 0, 0, -1);
+	if (!player->weapon) DropItem(ITEM_RUSTY_PIPE, Vec3(0.5f, 0.0f, -3.0f), 0, 0, -1);
 	SetGuide(GUIDE_TAKE_PIPE);
 
 	StreamChunks();
@@ -62,6 +128,8 @@ void Game::StartRoute()
 
 void Game::UpdateRoute(float dt, const bool* keys)
 {
+	routeIntroHaze = Maxf(routeIntroHaze - dt / 4.0f, 0.0f);
+
 	if (deathTimer >= 0.0f)
 	{
 		deathTimer += dt;
@@ -70,7 +138,9 @@ void Game::UpdateRoute(float dt, const bool* keys)
 	else
 	{
 		UpdatePlayer(dt, keys);
-		ResolveRouteCollisions(playerPos, kPlayerRadius);
+		Vec3 pos = player->Position();
+		ResolveRouteCollisions(pos, player->collider.radius);
+		player->SetPosition(pos);
 	}
 
 	StreamChunks();
@@ -78,16 +148,24 @@ void Game::UpdateRoute(float dt, const bool* keys)
 	UpdateEnemies(dt);
 	UpdateItems();
 	UpdateCombatTimers(dt);
+	UpdateLandmarks(dt);
+	UpdateRouteForage();
+	UpdateRouteDeer(dt);
 	UpdateGuide();
 
-	// Deeper, more overgrown chunks carry thicker spores. Insight and dream fragments slow it.
-	const Chunk& here = routeMap.Get(playerChunkX, playerChunkZ);
-	float fragmentGuard = Maxf(1.0f - 0.18f * (float)fragments, 0.3f);
-	float rate = 0.012f * (float)here.stage * fragmentGuard * SporeResistance(stats);
-	if (rollTimer > 0.0f) rate = 0.0f;
+	// Deeper, more overgrown chunks carry thicker spores. Nature Insight slows it; thirst speeds it up.
+	const ChunkActor* here = EnsureChunk(playerChunkX, playerChunkZ);
+	float rate = 0.0084f * (float)here->stage * NatureGuard(natureInsight) * (waterMeter <= 0.0f ? 1.6f : 1.0f);
+	if (player->rollTimer > 0.0f) rate = 0.0f;
+
+	// Rain washes the spores out of the air, and a gale scatters them.
+	rate *= (1.0f - 0.7f * rainLevel) * (1.0f - 0.3f * windLevel);
+
+	// Open water clears the air, as the reservoir did at home.
+	if (reservoir->ShoreDistance(player->Position()) < reservoir->clearRange) rate = -0.075f;
 
 	// The lantern clears the air and mends wounds.
-	if (DistXZ(playerPos, lanternPos) < kLanternRadius && deathTimer < 0.0f)
+	if (DistXZ(player->Position(), lantern->WorldPosition()) < lantern->zoneRadius && deathTimer < 0.0f)
 	{
 		rate = -0.08f;
 		health = Minf(health + 3.0f * dt, MaxHealth(stats));
@@ -98,7 +176,7 @@ void Game::UpdateRoute(float dt, const bool* keys)
 	if (sporeExposure >= 1.0f && deathTimer < 0.0f)
 	{
 		health -= kSporeDrain * dt;
-		if (health <= 0.0f) FallAsleep("The spores close over you. You sink into a long sleep...");
+		if (health <= 0.0f) FallAsleep("포자가 온몸을 덮는다. 긴 잠에 빠져든다...");
 	}
 }
 
@@ -109,7 +187,7 @@ void Game::SetGuide(int next)
 	switch (next)
 	{
 	case GUIDE_TAKE_PIPE:
-		ShowMessage("Something glints on the road ahead. Walk over it to pick it up.", 5.0f);
+		ShowMessage("길 앞에서 뭔가 반짝인다. 위로 걸어가면 줍는다.", 5.0f);
 		break;
 
 	case GUIDE_FIGHT_MITES:
@@ -117,29 +195,41 @@ void Game::SetGuide(int next)
 		SpawnEnemy(ENEMY_SPORE_MITE, 1, Vec3(-3.5f, 0.0f, 3.0f), 0, 0, -1);
 		SpawnEnemy(ENEMY_SPORE_MITE, 1, Vec3(3.5f, 0.0f, 4.5f), 0, 0, -1);
 		SpawnEnemy(ENEMY_SPORE_MITE, 1, Vec3(0.0f, 0.0f, 8.0f), 0, 0, -1);
-		ShowMessage("Spore mites are stirring. Attack with J or the left mouse button.", 5.0f);
+		ShowMessage("포자 진드기들이 꿈틀거린다. J 또는 마우스 왼쪽 버튼으로 공격하라.", 5.0f);
 		break;
 
 	case GUIDE_ASSIGN_STATS:
 		guideBaseline = statConfirmations;
-		ShowMessage("Level up: 3 stat points and full health. Press C to spend the points.", 6.0f);
+		ShowMessage("레벨 업: 능력치 3점과 체력 회복. C를 눌러 점수를 써라.", 6.0f);
 		break;
 
 	case GUIDE_FIGHT_BOAR:
 		guideBaseline = kills[ENEMY_MOSS_BOAR];
 		SpawnEnemy(ENEMY_MOSS_BOAR, 1, Vec3(RoadCenter(22.0f), 0.0f, 22.0f), 0, 1, -1);
 		if (inventory[ITEM_HERB] == 0)
-			DropItem(ITEM_HERB, playerPos + Vec3(1.5f, 0.0f, 1.0f), 0, 0, -1);
-		ShowMessage("A moss boar blocks the road south. When it glows red, roll through the charge.", 6.0f);
+			DropItem(ITEM_HERB, player->Position() + Vec3(1.5f, 0.0f, 1.0f), 0, 0, -1);
+		ShowMessage("이끼 멧돼지가 남쪽 길을 막고 있다. 붉게 빛나면 구르기로 돌진을 피하라.", 6.0f);
 		break;
 
 	case GUIDE_ASSIGN_AGAIN:
 		guideBaseline = statConfirmations;
-		ShowMessage("Level up again. Try putting these points somewhere new.", 5.0f);
+		ShowMessage("또 레벨 업. 이번 점수는 다른 곳에 넣어 보라.", 5.0f);
+		break;
+
+	case GUIDE_BUS_STOP:
+		ShowMessage("길 아래 버스 정류장 지붕 밑에 뭔가 있다.", 5.0f);
+		break;
+
+	case GUIDE_FIND_WATER:
+		ShowMessage("물병이 오래가지 않는다. 할머니는 등불 사슴이 물 있는 곳을 안다고 했다.", 6.0f);
+		break;
+
+	case GUIDE_REACH_TOWN:
+		ShowMessage("은행나무 읍내는 더 남쪽에 있다. 남은 길을 따라가라.", 5.0f);
 		break;
 
 	case GUIDE_EXPLORE:
-		ShowMessage("The road opens. Every step grows new land from the ground behind you.", 6.0f);
+		ShowMessage("길은 계속된다. 멀리 걸을수록 옛 세상은 덜 남아 있다.", 6.0f);
 		break;
 
 	default:
@@ -153,7 +243,7 @@ void Game::UpdateGuide()
 	switch (guide)
 	{
 	case GUIDE_TAKE_PIPE:
-		if (hasWeapon) SetGuide(GUIDE_FIGHT_MITES);
+		if (player->weapon) SetGuide(GUIDE_FIGHT_MITES);
 		break;
 
 	case GUIDE_FIGHT_MITES:
@@ -167,11 +257,23 @@ void Game::UpdateGuide()
 
 	case GUIDE_FIGHT_BOAR:
 		if (kills[ENEMY_MOSS_BOAR] - guideBaseline >= 1)
-			SetGuide(stats.unspentPoints > 0 ? GUIDE_ASSIGN_AGAIN : GUIDE_EXPLORE);
+			SetGuide(stats.unspentPoints > 0 ? GUIDE_ASSIGN_AGAIN : GUIDE_BUS_STOP);
 		break;
 
 	case GUIDE_ASSIGN_AGAIN:
-		if (statConfirmations > guideBaseline || stats.unspentPoints == 0) SetGuide(GUIDE_EXPLORE);
+		if (statConfirmations > guideBaseline || stats.unspentPoints == 0) SetGuide(GUIDE_BUS_STOP);
+		break;
+
+	case GUIDE_BUS_STOP:
+		if (relicFound[RELIC_PEACHES] || reservoirFound || townReached) SetGuide(GUIDE_FIND_WATER);
+		break;
+
+	case GUIDE_FIND_WATER:
+		if (reservoirFound || townReached) SetGuide(GUIDE_REACH_TOWN);
+		break;
+
+	case GUIDE_REACH_TOWN:
+		if (townReached) SetGuide(GUIDE_EXPLORE);
 		break;
 
 	default:
@@ -184,35 +286,63 @@ void Game::GuideText(char* buf, size_t size) const
 	switch (guide)
 	{
 	case GUIDE_TAKE_PIPE:
-		sprintf_s(buf, size, "Take the rusty pipe lying on the road.");
+		sprintf_s(buf, size, "길에 떨어진 녹슨 파이프를 주워라.");
 		break;
 	case GUIDE_FIGHT_MITES:
-		sprintf_s(buf, size, "Defeat the spore mites (%d/%d).  J or click to attack.",
+		sprintf_s(buf, size, "포자 진드기를 쳐서 풀어 주어라 (%d/%d).  J 또는 클릭으로 공격.",
 				  kills[ENEMY_SPORE_MITE] - guideBaseline, kGuideMites);
 		break;
 	case GUIDE_ASSIGN_STATS:
-		sprintf_s(buf, size, "You reached level %d. Press C and assign your stat points.", stats.level);
+		sprintf_s(buf, size, "레벨 %d에 올랐다. C를 눌러 능력치 점수를 분배하라.", stats.level);
 		break;
 	case GUIDE_FIGHT_BOAR:
-		sprintf_s(buf, size, "Defeat the moss boar to the south. SPACE rolls through its charge.");
+		sprintf_s(buf, size, "남쪽 길을 막은 이끼 멧돼지를 풀어 주어라. SPACE로 구르면 돌진을 피한다.");
 		break;
 	case GUIDE_ASSIGN_AGAIN:
-		sprintf_s(buf, size, "Level %d. Spend the new points - try a different stat.", stats.level);
+		sprintf_s(buf, size, "레벨 %d. 새 점수를 써라 - 다른 능력치도 올려 보라.", stats.level);
+		break;
+	case GUIDE_BUS_STOP:
+		sprintf_s(buf, size, "길 아래쪽 버스 정류장을 살펴라.");
+		break;
+	case GUIDE_FIND_WATER:
+		if (timeOfDay < 0.22f || timeOfDay > 0.78f)
+			sprintf_s(buf, size, "물을 찾아라. 등불 사슴이 나타나면 따라가라.");
+		else
+			sprintf_s(buf, size, "물을 찾아라. 등불 사슴은 어두워지면 나온다 (T로 시간 빠르게).");
+		break;
+	case GUIDE_REACH_TOWN:
+		sprintf_s(buf, size, "길을 따라 남쪽의 은행나무 읍내에 닿아라.");
 		break;
 	default:
-		sprintf_s(buf, size, "Walk Route 32. The land grows in every direction.");
+		sprintf_s(buf, size, "계속 걸어라. 땅은 사방으로 자라며 옛 세상을 잊어 간다.");
 		break;
 	}
 }
 
 void Game::StreamChunks()
 {
-	ChunkMap::ChunkCoords(playerPos, playerChunkX, playerChunkZ);
+	ChunkMap::ChunkCoords(player->Position(), playerChunkX, playerChunkZ);
 
 	for (int dz = -kStreamRadius; dz <= kStreamRadius; ++dz)
 	{
 		for (int dx = -kStreamRadius; dx <= kStreamRadius; ++dx)
-			routeMap.Get(playerChunkX + dx, playerChunkZ + dz);
+			EnsureChunk(playerChunkX + dx, playerChunkZ + dz);
+	}
+
+	// Chunk actors nothing looked up last update go; the map rebuilds them when they are needed again.
+	// Creatures far from the player keep the chunks around them alive.
+	for (std::unordered_map<uint64_t, ChunkActor*>::iterator it = chunkActors.begin(); it != chunkActors.end();)
+	{
+		ChunkActor* chunk = it->second;
+		if (chunk->lastTick < tick - 1)
+		{
+			chunk->Destroy();
+			it = chunkActors.erase(it);
+		}
+		else
+		{
+			++it;
+		}
 	}
 }
 
@@ -246,11 +376,39 @@ void Game::ActivateChunk(int cx, int cz)
 	state.cz = cz;
 	if (state.respawnAt.size() != chunk.spawns.size()) state.respawnAt.assign(chunk.spawns.size(), 0.0f);
 	if (state.itemTaken.size() != chunk.items.size()) state.itemTaken.assign(chunk.items.size(), false);
+	if (state.swarmCleared.size() != chunk.swarms.size()) state.swarmCleared.assign(chunk.swarms.size(), false);
+	if (state.bushRegrowAt.size() != chunk.bushes.size()) state.bushRegrowAt.assign(chunk.bushes.size(), 0.0f);
+
+	for (size_t i = 0; i < chunk.bushes.size(); ++i)
+	{
+		const ChunkBush& b = chunk.bushes[i];
+		ForageActor* f = forageGroup->AddChild(new ForageActor(b.pale ? FORAGE_PALE_BERRY : FORAGE_RED_BERRY));
+		f->SetPosition(b.pos);
+		f->SetYaw(b.yaw);
+		f->SetScale(Vec3(1.1f, 1.1f, 1.1f));
+		f->phase = b.pos.x * 0.37f + b.pos.z * 0.21f;
+		f->chunkX = cx;
+		f->chunkZ = cz;
+		f->spawnIndex = (int)i;
+		f->bearing = b.bearing;
+	}
 
 	for (size_t i = 0; i < chunk.spawns.size(); ++i)
 	{
 		if (state.respawnAt[i] > time) continue;
-		SpawnEnemy(chunk.spawns[i].enemyType, chunk.spawns[i].level, chunk.spawns[i].pos, cx, cz, (int)i);
+		const ChunkSpawn& spawn = chunk.spawns[i];
+		EnemyActor* e = SpawnEnemy(spawn.enemyType, spawn.level, spawn.pos, cx, cz, (int)i);
+		e->swarm = spawn.swarm;
+		if (spawn.guardOf >= 0)
+		{
+			// The watcher lies still beside the one it keeps, facing them.
+			const Vec3& keep = chunk.sleepers[spawn.guardOf].pos;
+			e->guarding = true;
+			e->guardPos = keep;
+			e->holdsPlace = true;
+			e->homeYaw = atan2f(keep.x - spawn.pos.x, keep.z - spawn.pos.z);
+			e->SetYaw(e->homeYaw);
+		}
 	}
 
 	for (size_t i = 0; i < chunk.items.size(); ++i)
@@ -263,14 +421,65 @@ void Game::ActivateChunk(int cx, int cz)
 void Game::DeactivateChunk(ChunkState& state)
 {
 	state.active = false;
-	int cx = state.cx;
-	int cz = state.cz;
 
-	enemies.erase(std::remove_if(enemies.begin(), enemies.end(),
-		[cx, cz](const Enemy& e) { return e.spawnIndex >= 0 && e.chunkX == cx && e.chunkZ == cz; }), enemies.end());
+	std::vector<EnemyActor*> enemies = LiveEnemies();
+	for (size_t i = 0; i < enemies.size(); ++i)
+	{
+		EnemyActor* e = enemies[i];
+		if (e->spawnIndex >= 0 && e->chunkX == state.cx && e->chunkZ == state.cz) e->Destroy();
+	}
 
-	worldItems.erase(std::remove_if(worldItems.begin(), worldItems.end(),
-		[cx, cz](const WorldItem& item) { return item.spawnIndex >= 0 && item.chunkX == cx && item.chunkZ == cz; }), worldItems.end());
+	std::vector<ItemActor*> items = LiveItems();
+	for (size_t i = 0; i < items.size(); ++i)
+	{
+		ItemActor* item = items[i];
+		if (item->spawnIndex >= 0 && item->chunkX == state.cx && item->chunkZ == state.cz) item->Destroy();
+	}
+
+	std::vector<ForageActor*> bushes;
+	SceneGraph::Collect(forageGroup, ACTOR_FORAGE, bushes);
+	for (size_t i = 0; i < bushes.size(); ++i)
+	{
+		if (bushes[i]->chunkX == state.cx && bushes[i]->chunkZ == state.cz) bushes[i]->Destroy();
+	}
+}
+
+ChunkActor* Game::EnsureChunk(int cx, int cz)
+{
+	uint64_t key = ChunkMap::Key(cx, cz);
+	std::unordered_map<uint64_t, ChunkActor*>::iterator found = chunkActors.find(key);
+	if (found != chunkActors.end())
+	{
+		found->second->lastTick = tick;
+		return found->second;
+	}
+
+	ChunkActor* chunk = chunkGroup->AddChild(new ChunkActor(routeMap.Get(cx, cz)));
+	chunk->lastTick = tick;
+	chunkActors[key] = chunk;
+	return chunk;
+}
+
+void Game::PrepareChunkView()
+{
+	// The ground blends toward each neighbour's stage, so a chunk needs them before it is drawn.
+	int cx, cz;
+	ChunkMap::ChunkCoords(camera->Position(), cx, cz);
+
+	for (int dz = -kChunkDrawRadius; dz <= kChunkDrawRadius; ++dz)
+	{
+		for (int dx = -kChunkDrawRadius; dx <= kChunkDrawRadius; ++dx)
+		{
+			ChunkActor* c = EnsureChunk(cx + dx, cz + dz);
+			if (c->hasNeighborStages) continue;
+
+			c->neighborStage[0] = (float)routeMap.Get(c->cx - 1, c->cz).stage;
+			c->neighborStage[1] = (float)routeMap.Get(c->cx + 1, c->cz).stage;
+			c->neighborStage[2] = (float)routeMap.Get(c->cx, c->cz - 1).stage;
+			c->neighborStage[3] = (float)routeMap.Get(c->cx, c->cz + 1).stage;
+			c->hasNeighborStages = true;
+		}
+	}
 }
 
 void Game::ResolveRouteCollisions(Vec3& pos, float radius)
@@ -282,91 +491,270 @@ void Game::ResolveRouteCollisions(Vec3& pos, float radius)
 	{
 		for (int dx = -1; dx <= 1; ++dx)
 		{
-			const Chunk& c = routeMap.Get(cx + dx, cz + dz);
-			for (size_t i = 0; i < c.props.size(); ++i)
+			const ChunkActor* c = EnsureChunk(cx + dx, cz + dz);
+			for (size_t i = 0; i < c->ChildCount(); ++i)
 			{
-				if (c.props[i].radius > 0.0f)
-					PushOutOfCircle(pos, radius, c.props[i].pos, c.props[i].radius);
+				const Actor* prop = c->Child(i);
+				if (!prop->IsDestroyed() && prop->collider.shape == COLLIDER_CIRCLE)
+					PushOutOfCircle(pos, radius, prop->WorldPosition(), prop->collider.radius);
 			}
 		}
 	}
 
-	PushOutOfCircle(pos, radius, lanternPos, 0.5f);
+	PushOutOfCircle(pos, radius, lantern->WorldPosition(), lantern->collider.radius);
+	PushOutOfBox(pos, radius, reservoir->WorldPosition(), reservoir->collider.halfX, reservoir->collider.halfZ);
 }
 
-void Game::DrawRoute()
+void Game::UpdateLandmarks(float dt)
 {
-	int cx, cz;
-	ChunkMap::ChunkCoords(camTarget, cx, cz);
+	const Vec3& pos = player->Position();
 
-	for (int dz = -kDrawRadius; dz <= kDrawRadius; ++dz)
+	if (!busQueueSeen && DistXZ(pos, Vec3(RoadCenter(kBusStopZ) + 4.6f, 0.0f, kBusStopZ - 4.0f)) < 14.0f)
 	{
-		for (int dx = -kDrawRadius; dx <= kDrawRadius; ++dx)
+		busQueueSeen = true;
+		ShowMessage("정류장 앞에 허물들이 줄을 서 있다. 오지 않는 버스를 아직 기다리는 것처럼.", 5.0f);
+	}
+
+	if (!reservoirFound && reservoir->ShoreDistance(pos) < 3.0f)
+	{
+		reservoirFound = true;
+		AddInsight(1, "땅이 움푹 꺼진 곳에 물이 숨어 있었다.");
+	}
+
+	if (!townReached && pos.z > kTownGateZ && fabsf(pos.x - RoadCenter(pos.z)) < 16.0f)
+	{
+		townReached = true;
+		townCardTimer = 0.0f;
+		ShowMessage("은행나무 읍내에 닿았다. 원한다면, 길은 계속된다.", 6.0f);
+	}
+
+	if (townCardTimer >= 0.0f)
+	{
+		townCardTimer += dt;
+		if (townCardTimer > 8.0f) townCardTimer = -1.0f;
+	}
+
+	prompt.clear();
+	if (deathTimer >= 0.0f) return;
+	if (NearLanternFire())
+	{
+		char buf[128];
+		sprintf_s(buf, sizeof(buf), "[E]  석등 불에 고기 굽기 (%d)", inventory[ITEM_MEAT]);
+		prompt = buf;
+	}
+	else if (reservoir->ShoreDistance(pos) < 1.8f)
+	{
+		prompt = "[E]  물 마시고 물병 채우기";
+	}
+}
+
+void Game::UpdateRouteForage()
+{
+	targetForage = nullptr;
+
+	std::vector<ForageActor*> bushes;
+	SceneGraph::Collect(forageGroup, ACTOR_FORAGE, bushes);
+
+	float best = kInteractRange;
+	for (size_t i = 0; i < bushes.size(); ++i)
+	{
+		ForageActor& f = *bushes[i];
+		const ChunkState& state = chunkStates[ChunkMap::Key(f.chunkX, f.chunkZ)];
+		bool regrown = f.spawnIndex < (int)state.bushRegrowAt.size() && state.bushRegrowAt[f.spawnIndex] <= time;
+		bool fruiting = regrown && f.bearing < kBushShare[season];
+
+		f.picked = !fruiting;
+		f.model = !fruiting ? MODEL_BUSH : (f.forage == FORAGE_PALE_BERRY ? MODEL_BERRY_PALE : MODEL_BERRY_RED);
+
+		float d = DistXZ(player->Position(), f.Position());
+		if (fruiting && d < best)
 		{
-			const Chunk& c = routeMap.Get(cx + dx, cz + dz);
-
-			GroundParams ground;
-			ground.stage = (float)c.stage;
-			ground.neighborStage[0] = (float)routeMap.Get(c.cx - 1, c.cz).stage;
-			ground.neighborStage[1] = (float)routeMap.Get(c.cx + 1, c.cz).stage;
-			ground.neighborStage[2] = (float)routeMap.Get(c.cx, c.cz - 1).stage;
-			ground.neighborStage[3] = (float)routeMap.Get(c.cx, c.cz + 1).stage;
-			ground.chunkSize = kChunkSize;
-
-			// A hair of overlap hides cracks between neighbouring ground quads.
-			renderer->DrawGround(ChunkMap::ChunkCenter(c.cx, c.cz), kChunkSize + 0.02f, ground);
-
-			for (size_t i = 0; i < c.props.size(); ++i)
-			{
-				const ChunkProp& p = c.props[i];
-				DrawParams params;
-				params.phase = p.pos.x * 0.37f + p.pos.z * 0.21f;
-				renderer->DrawModel(p.model, p.pos, p.yaw, Vec3(p.scale, p.scale, p.scale), params);
-			}
+			best = d;
+			targetForage = &f;
 		}
 	}
 
-	DrawParams lantern;
-	lantern.emissive = 0.4f;
-	renderer->DrawShadow(lanternPos, 0.6f);
-	renderer->DrawModel(MODEL_LANTERN, lanternPos, 0.3f, Vec3(1.0f, 1.0f, 1.0f), lantern);
+	// The lantern and the water speak first; a bush only offers itself when nothing else does.
+	if (targetForage && deathTimer < 0.0f && prompt.empty())
+		prompt = targetForage->forage == FORAGE_PALE_BERRY ? "[E]  허연 열매 살펴보기" : "[E]  빨간 열매 따기";
+	else
+		targetForage = nullptr;
+}
 
-	DrawItems();
-	DrawEnemies();
+void Game::PickRouteBush(ForageActor& bush)
+{
+	if (bush.forage == FORAGE_PALE_BERRY)
+	{
+		ShowMessage("허연 열매다. 할머니 말대로 배가 뒤틀릴 테니 그냥 둔다.", 3.0f);
+		return;
+	}
+
+	int room = kBagCapacity - BagCount();
+	if (room <= 0)
+	{
+		ShowMessage("배낭이 가득 찼다. 먼저 먹거나 마시거나 써서 비워라.", 2.5f);
+		return;
+	}
+
+	int take = room < 2 ? room : 2;
+	inventory[ITEM_BERRIES] += take;
+	ChunkState& state = chunkStates[ChunkMap::Key(bush.chunkX, bush.chunkZ)];
+	if (bush.spawnIndex < (int)state.bushRegrowAt.size()) state.bushRegrowAt[bush.spawnIndex] = time + kBushRegrow;
+
+	char buf[256];
+	sprintf_s(buf, sizeof(buf), "빨간 열매를 %d줌 땄다. 덤불은 몇 분 지나면 다시 열린다.", take);
+	ShowMessage(buf, 3.0f);
+}
+
+bool Game::NearLanternFire() const
+{
+	return inventory[ITEM_MEAT] > 0 && DistXZ(player->Position(), lantern->WorldPosition()) < 2.4f;
+}
+
+void Game::UpdateRouteDeer(float dt)
+{
+	bool night = timeOfDay < 0.22f || timeOfDay > 0.78f;
+
+	if (!deer)
+	{
+		// Only while it is needed: after dark, with the water still unfound.
+		if (guide != GUIDE_FIND_WATER || !night || reservoirFound || deathTimer >= 0.0f) return;
+
+		Vec3 toWater(kReservoirCenter.x - player->Position().x, 0.0f, kReservoirCenter.z - player->Position().z);
+		float len = Length(toWater);
+		Vec3 dir = len > 0.01f ? toWater * (1.0f / len) : Vec3(0.0f, 0.0f, 1.0f);
+
+		deer = levelNode->AddChild(new DeerActor());
+		deer->SetPosition(player->Position() + dir * 6.0f);
+		deer->SetYaw(atan2f(dir.x, dir.z));
+		deer->goal = kReservoirCenter + Vec3(-kReservoirSizeX * 0.5f - 1.5f, 0.0f, 0.0f);
+		deer->speed = 2.4f;
+		deer->leading = true;
+		deer->carriesGrandma = true;
+		ShowMessage("등불 사슴이 어둠 속에서 걸어 나와 너를 기다린다. 뿔에 못 보던 따뜻한 불빛이 하나 늘어 있다.", 6.0f);
+		return;
+	}
+
+	Vec3 pos = deer->Position();
+
+	// Its work done, or the night over, it walks off and is gone.
+	if (deerLeaveTimer < 0.0f && (reservoirFound || (!night && !deer->arrived)))
+	{
+		deerLeaveTimer = 0.0f;
+		if (!reservoirFound) ShowMessage("날이 밝자 사슴은 사라졌다.", 3.0f);
+	}
+	if (deerLeaveTimer >= 0.0f)
+	{
+		deerLeaveTimer += dt;
+		deer->SetPosition(pos + Vec3(1.8f * dt, 0.0f, 0.6f * dt));
+		deer->SetYaw(atan2f(1.8f, 0.6f));
+		deer->stepPhase += dt * 4.0f;
+		if (deerLeaveTimer > 6.0f)
+		{
+			deer->Destroy();
+			deer = nullptr;
+			deerLeaveTimer = -1.0f;
+		}
+		return;
+	}
+
+	Vec3 toGoal(deer->goal.x - pos.x, 0.0f, deer->goal.z - pos.z);
+	float goalDist = Length(toGoal);
+	float playerDist = DistXZ(pos, player->Position());
+
+	if (goalDist < 0.5f)
+	{
+		deer->arrived = true;
+		return;
+	}
+
+	// Leading: it keeps just ahead, and turns to wait when the player falls behind.
+	if (playerDist > 9.0f)
+	{
+		Vec3 toPlayer = player->Position() - pos;
+		deer->SetYaw(atan2f(toPlayer.x, toPlayer.z));
+		return;
+	}
+
+	float step = Minf(deer->speed * dt, goalDist);
+	deer->SetPosition(pos + toGoal * (step / goalDist));
+	deer->SetYaw(atan2f(toGoal.x, toGoal.z));
+	deer->stepPhase += dt * 5.0f;
+}
+
+void Game::TryRouteInteract()
+{
+	if (deathTimer >= 0.0f) return;
+
+	if (targetForage)
+	{
+		PickRouteBush(*targetForage);
+		return;
+	}
+
+	// The lantern's flame roasts whatever raw meat is in the bag, all at once.
+	if (NearLanternFire())
+	{
+		int count = inventory[ITEM_MEAT];
+		inventory[ITEM_COOKED_MEAT] += count;
+		inventory[ITEM_MEAT] = 0;
+
+		char buf[256];
+		sprintf_s(buf, sizeof(buf), "석등 불에 고기 %d덩이를 굽는다. 기름 냄새가 안개 속으로 번진다.", count);
+		ShowMessage(buf, 3.5f);
+		return;
+	}
+
+	if (reservoir->ShoreDistance(player->Position()) >= 1.8f) return;
+
+	waterMeter = 100.0f;
+	int room = kBagCapacity - BagCount();
+	int fill = room < 3 ? room : 3;
+	if (fill < 0) fill = 0;
+	inventory[ITEM_CLEAN_WATER] += fill;
+
+	char buf[256];
+	sprintf_s(buf, sizeof(buf), "물을 실컷 마시고 물병 %d개를 채웠다.", fill);
+	ShowMessage(buf, 3.0f);
 }
 
 void Game::DrawRouteHud()
 {
 	const int w = renderer->GetWidth();
 
-	char objective[128];
+	char objective[256];
 	GuideText(objective, sizeof(objective));
 	DrawObjective(objective);
 
-	const Chunk& here = routeMap.Get(playerChunkX, playerChunkZ);
-	char lines[4][96];
-	sprintf_s(lines[0], sizeof(lines[0]), "Seed  %016llX", (unsigned long long)routeMap.WorldSeed());
-	sprintf_s(lines[1], sizeof(lines[1]), "Chunk (%d, %d)  stage %d", here.cx, here.cz, here.stage);
-	sprintf_s(lines[2], sizeof(lines[2]), "Chunk hash  %016llX", (unsigned long long)here.hash);
-	sprintf_s(lines[3], sizeof(lines[3]), "Chunks grown  %d", routeMap.GeneratedCount());
+	const ChunkActor* here = EnsureChunk(playerChunkX, playerChunkZ);
+	char lines[5][128];
+	sprintf_s(lines[0], sizeof(lines[0]), "시드  %016llX", (unsigned long long)routeMap.WorldSeed());
+	sprintf_s(lines[1], sizeof(lines[1]), "청크 (%d, %d)  단계 %d", here->cx, here->cz, here->stage);
+	sprintf_s(lines[2], sizeof(lines[2]), "청크 해시  %016llX", (unsigned long long)here->hash);
+	sprintf_s(lines[3], sizeof(lines[3]), "생성된 청크  %d", routeMap.GeneratedCount());
+	sprintf_s(lines[4], sizeof(lines[4]), "남은 옛 세상  %d%%", (int)(here->modernity * 100.0f + 0.5f));
 
 	int boxW = 0;
-	for (int i = 0; i < 4; ++i)
+	for (int i = 0; i < 5; ++i)
 	{
 		int tw = renderer->TextWidth(lines[i], false);
 		if (tw > boxW) boxW = tw;
 	}
 
-	renderer->DrawRectPx((float)(w - boxW - 46), 18.0f, (float)(boxW + 28), 96.0f, kHudPanel, 0.38f);
-	for (int i = 0; i < 4; ++i)
+	renderer->DrawRectPx((float)(w - boxW - 46), 18.0f, (float)(boxW + 28), 116.0f, kHudPanel, 0.38f);
+	for (int i = 0; i < 5; ++i)
 		renderer->DrawTexts(w - boxW - 32, 40 + i * 20, lines[i], i == 0 ? kHudInk : kHudDim, false);
 
 	DrawGuideCard();
 	DrawCombatHud();
 	DrawPopups();
-	DrawCommonHud("WASD move   SPACE roll   J/Click attack   Q herb   R water   C stats   ESC quit");
-	DrawTitleCard("ROUTE 32", "where the road teaches you to grow");
+	DrawSurvivalHud();
+	DrawCommonHud("WASD 이동  SPACE 구르기  J 공격  Q 약초  R 마시기  F 먹기  L 손전등  I 배낭  B 도감  C 능력치  E 사용  F4 옵션");
+	DrawTitleCard("32번 국도", "처음 나선 바깥");
+	DrawTitleCardAt("은행나무 읍내", "첫 길의 끝", townCardTimer);
 	DrawStatPanel();
+	DrawBagPanel();
+	DrawJournalPanel();
 }
 
 void Game::DrawGuideCard()
@@ -377,12 +765,12 @@ void Game::DrawGuideCard()
 
 	const char* lines[] =
 	{
-		"HOW YOU GROW",
-		"Creatures and relics give XP.",
-		"A full XP bar raises your level:",
-		"  +3 stat points and full health.",
-		"Each level asks for more XP.",
-		"C opens stats; place points freely.",
+		"성장하는 법",
+		"짐승과 유물은 경험치를 준다.",
+		"경험치가 가득 차면 레벨이 오른다:",
+		"  능력치 +3점, 체력 완전 회복.",
+		"레벨마다 필요한 경험치가 늘어난다.",
+		"C로 능력치 창을 열고 자유롭게 분배하라.",
 	};
 	const int lineCount = (int)(sizeof(lines) / sizeof(lines[0]));
 
