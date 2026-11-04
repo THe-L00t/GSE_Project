@@ -6,7 +6,7 @@
 #include <fstream>
 #include <iostream>
 
-#include "Dependencies\glew.h"
+#include <GL/glew.h>
 #include "Asset.h"
 #include "Font.h"
 #include "Math3D.h"

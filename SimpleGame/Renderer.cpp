@@ -9,7 +9,7 @@
 #include "Models.h"
 #include "Random.h"
 #include "Texture.h"
-#include "Dependencies\wglew.h"
+#include <GL/wglew.h>
 
 // ASCII only: the original template's CP949 comments turned into mojibake in UTF-8 tools.
 

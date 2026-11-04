@@ -3,7 +3,7 @@
 #include <unordered_map>
 #include <vector>
 
-#include "Dependencies\glew.h"
+#include <GL/glew.h>
 #include "Dependencies\stb_truetype.h"
 
 struct Glyph

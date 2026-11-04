@@ -7,8 +7,6 @@
 
 #include "Models.h"
 
-// On-screen text stays ASCII: the bitmap fonts freeglut ships cannot draw Hangul.
-
 namespace
 {
 	const float kWalkSpeed = 4.2f;

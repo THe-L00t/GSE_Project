@@ -13,6 +13,7 @@
 *.db
 /.claude-gate/
 Cache/
+SimpleGame/Dependencies/*/Build/
 
 Options.txt
 

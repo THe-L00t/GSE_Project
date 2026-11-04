@@ -3,7 +3,7 @@
 #include <string>
 #include <vector>
 
-#include "Dependencies\glew.h"
+#include <GL/glew.h>
 
 // Finds a data file the way shaders are found: the working directory differs between
 // running from Visual Studio and running the built exe.
