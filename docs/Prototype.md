@@ -40,6 +40,7 @@
 | 19 | "모델 두 개 생성하고 큰 나무도 만들어줘" (10-26) | 블렌더 모델 셋. 큰 나무(삼각형 9,116, 높이 17.4m)는 뿌리 자리의 보통 나무 ×3.6 을 바로 대신한다(배율 1, 가림 {10, 17.5}, 충돌 2.8m). 도현(5,500)·여울(5,000)은 뼈대와 대기·대화 동작까지 만들어 모델 목록에 등록만 했다 — 어디에 세울지는 지시 대기. 생김새는 GameConcept 2026-10-26 (모델) | `Art/assets/great_tree.py`·`dohyeon.py`·`yeoul.py`, `Art/gse/pose.py`, `Models.h`·`Models.cpp`, `ChunkMap.cpp` `AddStorySites` |
 | 20 | "세워줘" (10-26, 도현·여울을 큰 나무 밑 이웃으로) | 집 양옆에 두 사람(대기·대화 동작, 말을 걸면 돌아봄). 처음 보면 하율 혼잣말, E 로 대화: 첫 대화(도현: 잠든 아내·옛 물건·집을 짓던 내외가 아이를 데리러 떠남 / 여울: 포자에 졸지 않는 아이), 그 뒤 집 형편 + 돌아가는 한 줄(도현: 유물 수·여울·수첩, 여울: 실제 규칙대로의 포자 버티기). 결말 밤에 함께 올려다보는 한 줄. 세부 `ContentDesign.md` 6.4a | `GameHome.cpp` `PlaceNeighbors`·`TalkToNeighbor`·`FindLateSpot`, `GameAnim.cpp` `AnimateNeighbors`, `GameRoute.cpp` 충돌 |
 | 21 | "f5누르면 거대한 나무까지 바로 이동한다며. 은행나무까지밖에 안가는데?" · "큰나무 안만들었어? 나무가 없는데?" · "지금 담벼락도 없어" (10-26) | F5: 담벼락·송전탑에서 E 없이는 멈추던 것 → 누를 때마다 다음 장소, 큰 나무는 공터 안 집 앞. 큰 나무: 서 있었지만 기본 화면 밖(실행 캡처로 확인) → 나무 곁에선 카메라가 물러나 담는다. 담벼락: 폐허가 담처럼 안 보이고 나무에 가려 → 학교 담 블렌더 모델(분필 글씨), 앞을 비움 | `GameHome.cpp` `SkipToNextSite`, `Game.cpp` `UpdateCamera`, `ChunkMap.cpp` `AddLandmarks`, `Art/assets/school_wall.py` |
+| 22 | "freeGLut … glfw로 바꾸려고 함 … 필요한 소스를 모두 포함 … 라이브러리, dll … 성능 저앟나 결과가 달라지지 않도록 … 폰트 같은 기능들도" (11-04) | GLFW 3.5.1·GLEW 2.1.0(기존 헤더와 같은 판) 소스를 정적 lib 프로젝트로 솔루션에 넣어 DLL 없이 빌드. freeglut 와 같게: 이벤트 → 그리기 → 갱신 순서, 시작 Reshape 한 번, 깊이 24·알파/스텐실 0, 키는 예전 문자 값(반복 무시), 휠 1칸 ±1, DPI 미인식(150% 화면에서 1280×720 을 Windows 가 늘림). vsync 경로 그대로. 폰트는 이미 stb_truetype 라 낡은 주석만 정리 | `SimpleGame.cpp`, `Dependencies/glfw`·`glew`, `SimpleGame.sln`·`.vcxproj` |
 
 - 남쪽 끝의 나무 메모를 위해 큰길 서쪽 z 240 에 큰 나무 하나를 고정 랜드마크로 두었다(청크 (0,10)).
 - 지도 셰이더는 같은 식을 파이썬으로 옮겨 그려 배치를 확인했다(실기 확인 전). 이 PC 엔 GLSL 컴파일러가 없어 셰이더 문법은 빌드 때 확인된다. `Map.fs`·`Outline.fs` 가 컴파일되지 않으면 지도 종이·테두리만 빠지고 나머지는 돈다.
@@ -408,7 +409,8 @@ HDR 타깃이나 섀도맵 FBO 를 만들 수 없는 환경에서는 각각 꺼�
 
 | 파일 | 내용 |
 |---|---|
-| `SimpleGame.cpp` | glut 창·루프·입력 (마우스 왼쪽 → 공격, F2 → 국도) |
+| `SimpleGame.cpp` | GLFW 창·루프·입력 (마우스 왼쪽 → 공격, F2 → 국도). 2026-11-04 freeglut 에서 바꿈 — 루프 순서·픽셀 포맷·키 값·DPI 미인식을 freeglut 때와 같게 |
+| `Dependencies/glfw` · `glew` | GLFW 3.5.1·GLEW 2.1.0 소스와 정적 라이브러리 프로젝트. 솔루션이 함께 빌드해 DLL 없이 돈다 |
 | `Renderer.h/.cpp` | 셰이더, 모델 VBO, 지면·수면·그림자·포자·반딧불이·꽃가루, 점광원, 섀도맵, HDR 타깃·후처리, HUD 사각형·바·텍스트, 월드→화면 투영, 드로우콜 카운터 |
 | `Math3D.h` · `Collision.h` · `Random.h` | 벡터·행렬 / 상자·회전 상자(v0.7)·원 밀어내기 / FNV-1a 해시·SplitMix64 |
 | `Mesh.h/.cpp` · `Models.h/.cpp` | 도형 테셀레이션·캐시 입출력 / 모델 이름·대체 레시피·투과 크기 |
@@ -460,7 +462,7 @@ Root
 **인코딩**: 소스는 전부 ASCII. 프로젝트가 CP949 로 컴파일되므로 한글 주석을 넣지 않는다.
 
 **이름 주의**: 텍스트 출력 함수는 `Renderer::DrawTexts`다. `DrawText`로 두면
-`windows.h`(freeglut가 끌어온다)가 `DrawText`를 `DrawTextW` 매크로로 바꿔 버려
+`windows.h`(`wglew.h`·`SimpleGame.cpp` 가 끌어온다, 예전엔 freeglut)가 `DrawText`를 `DrawTextW` 매크로로 바꿔 버려
 "'DrawText': 'Renderer'의 멤버가 아닙니다" 컴파일 오류가 난다. 앞으로 추가하는
 멤버 함수도 Win32 API와 이름이 겹치지 않게 한다.
 
@@ -493,7 +495,7 @@ Root
 
 ## 10. 한계
 
-- **화면 텍스트가 전부 영어다.** freeglut 비트맵 폰트는 ASCII만 그린다. 한글을 넣으려면 폰트 아틀라스 텍스처가 필요하다.
+- ~~**화면 텍스트가 전부 영어다.** freeglut 비트맵 폰트는 ASCII만 그린다. 한글을 넣으려면 폰트 아틀라스 텍스처가 필요하다.~~ → 해결: stb_truetype + 나눔고딕 글리프 아틀라스(`Font.cpp`)로 한글을 그린다. freeglut 폰트는 쓰지 않는다.
 - 섀도맵은 시점 중심 60 × 60유닛만 덮는다. 그 밖은 그림자가 서서히 사라진다(화면 밖이라 보이지 않는 범위).
   밤·새벽에는 태양 고도를 0.30 아래로 내리지 않아, 조명 방향과 그림자 방향이 조금 어긋난다.
 - 점광원은 한 프레임 8개까지. 석등이 많아지면 먼 것부터 빠진다.
