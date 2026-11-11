@@ -24,5 +24,7 @@ Options.txt
 # Blender sources are rebuilt from Art/assets scripts; only what the game reads is committed.
 Art/blend/
 Art/previews/
+# Raw ACE-Step takes stay local; Art/Audio/make_audio.py asks for them again with the same seeds. The cut .ogg files are committed.
+Art/Audio/raw/
 __pycache__/
 *.blend1
