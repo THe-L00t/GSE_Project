@@ -17,6 +17,18 @@
 - 리깅 검증: `blender -b Art/blend/<이름>.blend --python Art/verify_rig.py -- <이름> <클립> <프레임>`
   — 내보낸 파일을 게임과 같은 수식으로 스키닝해 블렌더의 자세와 비교한다(`err_max` 가 수 mm 이하면 정상).
 
+## 사운드 (2026-11-11)
+
+```
+python Art/Audio/make_audio.py                 # 전부 (Art/Audio/raw 에 있는 생성본은 다시 쓴다)
+python Art/Audio/make_audio.py hit deer        # 이것만
+python Art/Audio/make_audio.py --fresh hit     # ACE-Step 에 다시 만들게
+```
+
+- ACE-Step 1.5(`V:\tools\ACE-Step-1.5`, 로컬 GPU)로 만들고, 자르기·루프·음량은 numpy/scipy, OGG 는 ffmpeg. 서버가 꺼져 있으면 스스로 띄운다.
+- 결과: `SimpleGame/Assets/Audio/<이름>.ogg` 또는 `<이름>_1.ogg …`(여러 개로 자른 것). 원본 생성본 `Art/Audio/raw/` 는 git 에 올리지 않는다.
+- 목록·문장·시드·자르는 법은 스크립트 맨 위 `SPEC` 한 표. ACE-Step 은 음악 모델이라 효과음도 악기 연주로 적는다(`GameConcept.md` 「사운드」).
+
 ## 컨셉: 「이끼가 덮어 가는 기억의 디오라마」
 
 손으로 만들어 칠한 한국 시골 미니어처를 이끼와 포자가 천천히 덮어 가는 느낌. `docs/GameConcept.md` 「리소스 컨셉」 절.
