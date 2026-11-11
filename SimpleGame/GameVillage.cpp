@@ -559,6 +559,7 @@ void Game::Pick(ForageActor& f)
 {
 	if (f.picked) return;
 	PlayPlayerAction("pickup");
+	if (f.forage != FORAGE_PALE_BERRY) audio.Play(SND_FORAGE);
 
 	switch (f.forage)
 	{
@@ -612,6 +613,7 @@ void Game::WakeNextMorning()
 	sporeVisual = 0.55f;
 	sporeExposure = 0.15f;
 	dayCardTimer = 0.0f;
+	audio.Play(SND_WAKE);
 	SetTutorial(TUT_FIND_GRANDMOTHER);
 }
 
@@ -769,6 +771,7 @@ void Game::TryInteract()
 		{
 			riceEaten = true;
 			foodMeter = 100.0f;
+			audio.Play(SND_EAT);
 			ShowMessage("솥의 밥이 아직 따뜻하다. 한 톨도 남김없이 먹는다.", 4.0f);
 		}
 		else
@@ -779,6 +782,7 @@ void Game::TryInteract()
 
 	case SPOT_WELL:
 		waterMeter = 100.0f;
+		audio.PlayAt(SND_WELL, wellPos);
 		if (tutorial == TUT_FETCH_WATER)
 		{
 			inventory[ITEM_CLEAN_WATER] += 2;
@@ -883,6 +887,7 @@ void Game::HandlePackKey(unsigned char key)
 	int used = packTorch ? 1 : 0;
 	for (int r = 0; r < kPackItemRows; ++r) used += packTake[kPackRows[r]];
 	bool torchRow = packCursor == kPackItemRows;
+	if (key == 'w' || key == 's' || key == 'a' || key == 'd') audio.Play(SND_UI_MOVE);
 
 	switch (key)
 	{
@@ -924,6 +929,7 @@ void Game::ConfirmPack()
 	}
 
 	packOpen = false;
+	audio.Play(SND_UI_CONFIRM);
 	ShowMessage("배낭을 멘다. 두고 가는 것은 할머니 곁에 남는다.", 4.0f);
 	SetTutorial(TUT_LEAVE);
 }

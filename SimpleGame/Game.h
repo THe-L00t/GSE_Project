@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Audio.h"
 #include "Math3D.h"
 #include "Random.h"
 #include "Renderer.h"
@@ -144,6 +145,9 @@ enum OptionRow
 	OPT_SSAO,
 	OPT_VSYNC,
 	OPT_FPS,
+	OPT_VOLUME,       // tenths, 0 to 10
+	OPT_MUSIC,
+	OPT_EFFECTS,
 	OPT_COUNT
 };
 
@@ -203,6 +207,28 @@ struct Footprint
 	float born = 0.0f;
 	float strength = 0.0f;
 	Vec3  color;
+};
+
+// What the sound last saw of the game, so a change is heard once (GameAudio.cpp).
+struct SoundWatch
+{
+	bool   started = false;
+	int    level = -1;
+	int    tutorial = -1;
+	int    guide = -1;
+	int    panels = 0;
+	bool   dialog = false;
+	size_t dialogIndex = 0;
+	int    journalPage = 0;
+	int    showcase = -1;
+	float  townCard = -1.0f;
+	float  settleCard = -1.0f;
+	float  sleep = -1.0f;
+	float  walkPhase = 0.0f;
+	float  combatHold = 0.0f;     // the fight's music stays a few seconds after the last creature gives up
+	float  chatter = 2.0f;        // until a creature nearby next makes a sound
+	float  deerChime = 1.0f;
+	float  shiver = 4.0f;
 };
 
 // What has happened to a generated chunk's creatures and finds since it was first visited.
@@ -392,6 +418,7 @@ private:
 	void LoadOptions();
 	void SaveOptions() const;
 	void ApplyOptions();
+	void ApplyVolumes();
 	void SetPreset(int preset);
 	void HandleOptionsKey(unsigned char key);
 	void DrawOptionsPanel();
@@ -413,6 +440,13 @@ private:
 	void UpdateWorldFx(float dt);   // glints, embers, trails and dust thrown off by what is happening
 	void UpdateWisps(float dt);
 	void DrawLevelUpRings();
+
+	// GameAudio.cpp: music, beds and the sounds that come of what changed, every frame, paused or not
+	void UpdateSound(float dt);
+	int  RegionMusic() const;
+	bool InFight() const;
+	void PlayStep();
+	void PlayChatter();
 
 	// GameAnim.cpp: rigged bodies follow what their owners are doing
 	void UpdateAnimations(float dt);
@@ -454,6 +488,9 @@ private:
 	void DrawMemoPage(int x, int y, int maxWidth);
 
 	Renderer* renderer = nullptr;
+	Audio     audio;
+	SoundWatch heard;
+	Rng       soundRng{ 0x50D5ULL };   // which sounds and when; never touches a gameplay roll
 	int   level = LEVEL_VILLAGE;
 	float levelTimer = 0.0f;      // seconds since the current level began
 
@@ -654,7 +691,7 @@ private:
 	PerfStats perf;
 	bool  optionsOpen = false;
 	int   optionsCursor = 0;
-	int   optionChoice[OPT_COUNT] = { PRESET_HIGH, 4, 2, 2, 1, 3, 1, 0, 1 };   // SSAO on, vsync on, FPS hidden
+	int   optionChoice[OPT_COUNT] = { PRESET_HIGH, 4, 2, 2, 1, 3, 1, 0, 1, 8, 7, 8 };   // SSAO on, vsync on, FPS hidden
 
 	std::string message;
 	float messageTimer = 0.0f;

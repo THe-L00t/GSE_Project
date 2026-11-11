@@ -584,6 +584,7 @@ void Game::ReadTownWall()
 	// The long sleep now ends at the town gate rather than back at the first lantern.
 	if (!ridgeClimbed && !rootReached) safePoint->SetPosition(TownWallPos() + Vec3(-2.5f, 0.0f, 0.0f));
 	townWallRead = true;
+	audio.Play(SND_PENCIL);
 	OpenBeat(MakeBeat("학교 담벼락", kWallLines, 3));
 }
 
@@ -592,6 +593,7 @@ void Game::ClimbPylon()
 	const StorySites& s = routeMap.Sites();
 	bool first = !ridgeClimbed;
 	ridgeClimbed = true;
+	audio.Play(SND_CLIMB);
 	if (!rootReached) safePoint->SetPosition(s.ridge + kFront * 3.2f);
 
 	char way[64];
@@ -627,6 +629,7 @@ void Game::UseHomeSpot(int spot)
 		health = MaxHealth(stats);
 		warmthMeter = 100.0f;
 		sporeExposure = 0.0f;
+		audio.Play(SND_WAKE);
 		if (IsNight(timeOfDay))
 		{
 			if (timeOfDay > 0.5f) AdvanceDay();
@@ -646,6 +649,7 @@ void Game::UseHomeSpot(int spot)
 	{
 		waterMeter = 100.0f;
 		sporeExposure = 0.0f;
+		audio.Play(SND_WELL);
 		int room = kBagCapacity - BagCount();
 		int want = 3 - inventory[ITEM_CLEAN_WATER];
 		int fill = want < room ? want : room;
@@ -666,6 +670,7 @@ void Game::UseHomeSpot(int spot)
 			return;
 		}
 		store[ITEM_VEGETABLE] += gardenReady;
+		audio.Play(SND_FORAGE);
 
 		char buf[128];
 		sprintf_s(buf, sizeof(buf), "무 %d개를 거둬 장독에 넣었다.", gardenReady);
@@ -695,6 +700,7 @@ void Game::BuildHomePart(int spot)
 	SpendForHome(ITEM_SEED, seeds);
 	homeBuilt[spot] = true;
 	RefreshHomeLooks();
+	audio.Play(SND_BUILD);
 	ShowMessage(kBuiltWords[spot], 4.5f);
 	PlayPlayerAction("pickup");
 	GrantXp(20);
@@ -739,6 +745,7 @@ void Game::PackAtHome()
 	sprintf_s(buf, sizeof(buf), "장독에 짐을 풀고, 길 떠날 몫만 챙겼다.  물 %d · 음식 %d · 약초 %d",
 			  inventory[ITEM_CLEAN_WATER], meals, inventory[ITEM_HERB]);
 	ShowMessage(buf, 3.5f);
+	audio.Play(SND_JAR);
 	PlayPlayerAction("pickup");
 }
 

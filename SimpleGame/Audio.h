@@ -143,6 +143,8 @@ private:
 	FMOD::Sound* sounds[SND_COUNT][kMaxVariants] = {};
 	int          variants[SND_COUNT] = {};
 	int          lastVariant[SND_COUNT] = {};
+	float        lastPlayed[SND_COUNT] = {};
+	float        clock = 1.0f;
 
 	FMOD::Sound*   musicSounds[MUS_COUNT] = {};
 	FMOD::Channel* musicChannels[MUS_COUNT] = {};

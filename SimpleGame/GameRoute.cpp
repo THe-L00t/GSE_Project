@@ -821,6 +821,7 @@ void Game::PickRouteBush(ForageActor& bush)
 	int take = room < 2 ? room : 2;
 	inventory[ITEM_BERRIES] += take;
 	PlayPlayerAction("pickup");
+	audio.Play(SND_FORAGE);
 	NoteFirstFind(ITEM_BERRIES);
 	ChunkState& state = chunkStates[ChunkMap::Key(bush.chunkX, bush.chunkZ)];
 	if (bush.spawnIndex < (int)state.bushRegrowAt.size()) state.bushRegrowAt[bush.spawnIndex] = time + kBushRegrow;
@@ -999,6 +1000,7 @@ void Game::TryRouteInteract()
 		int count = inventory[ITEM_MEAT];
 		inventory[ITEM_COOKED_MEAT] += count;
 		inventory[ITEM_MEAT] = 0;
+		audio.Play(SND_ROAST);
 
 		char buf[256];
 		sprintf_s(buf, sizeof(buf), "석등 불에 고기 %d덩이를 굽는다. 기름 냄새가 안개 속으로 번진다.", count);
@@ -1015,6 +1017,7 @@ void Game::TryRouteInteract()
 	if (reservoir->ShoreDistance(player->Position()) >= 1.8f) return;
 
 	waterMeter = 100.0f;
+	audio.Play(SND_WELL);
 	int room = kBagCapacity - BagCount();
 	int fill = room < 3 ? room : 3;
 	if (fill < 0) fill = 0;

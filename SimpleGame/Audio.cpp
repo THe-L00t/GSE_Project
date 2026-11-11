@@ -92,7 +92,7 @@ namespace
 		{ "amb_night", false, 0.0f, 0.0f },
 		{ "amb_rain",  false, 0.0f, 0.0f },
 		{ "amb_wind",  false, 0.0f, 0.0f },
-		{ "amb_water", true,  4.0f, 28.0f },
+		{ "amb_water", false, 0.0f, 0.0f },
 		{ "amb_fire",  true,  1.5f, 16.0f },
 		{ "amb_spore", false, 0.0f, 0.0f },
 		{ "amb_city",  false, 0.0f, 0.0f },
@@ -213,6 +213,10 @@ FMOD::Channel* Audio::Start(int id, float volume, float pitch)
 {
 	if (!engine || id < 0 || id >= SND_COUNT || variants[id] == 0) return nullptr;
 
+	// One sweep that lands on three mites is one blow to the ear, not three stacked into a clip.
+	if (clock - lastPlayed[id] < 0.05f) return nullptr;
+	lastPlayed[id] = clock;
+
 	// Never the same take twice running: a repeated footstep or blow is what gives a loop away.
 	int n = variants[id];
 	int v = rng.RangeInt(0, n - 1);
@@ -284,6 +288,7 @@ void Audio::SetVolumes(float master, float musicVolume, float effects)
 void Audio::Update(float dt, const Vec3& listener, float viewYaw)
 {
 	if (!engine) return;
+	clock += dt;
 
 	FMOD_VECTOR ear = ToFmod(listener + Vec3(0.0f, 1.0f, 0.0f));
 	FMOD_VECTOR still = { 0.0f, 0.0f, 0.0f };

@@ -13,11 +13,12 @@ namespace
 	const int   kShadows[] = { 0, 1024, 2048, 4096 };
 	const float kParticles[] = { 0.25f, 0.5f, 0.75f, 1.0f };
 
-	const int kChoiceCount[OPT_COUNT] = { PRESET_COUNT + 1, 5, 4, 4, 3, 4, 2, 2, 2 };
+	const int kChoiceCount[OPT_COUNT] = { PRESET_COUNT + 1, 5, 4, 4, 3, 4, 2, 2, 2, 11, 11, 11 };
 
 	const char* kRowNames[OPT_COUNT] =
 	{
 		"품질 프리셋", "렌더 해상도", "안티에일리어싱", "그림자", "빛줄기 (볼류메트릭)", "날씨·포자 입자", "주변광 차폐 (SSAO)", "수직 동기화", "FPS 표시",
+		"전체 음량", "음악", "효과음·환경음",
 	};
 
 	const char* kPresetNames[PRESET_COUNT + 1] = { "낮음", "보통", "높음", "최고", "사용자" };
@@ -32,7 +33,10 @@ namespace
 		{ 4, 3, 3, 2, 3, 1 },
 	};
 
-	const char* kRowKeys[OPT_COUNT] = { "preset", "scale", "msaa", "shadow", "volumetric", "particles", "ssao", "vsync", "fps" };
+	const char* kRowKeys[OPT_COUNT] = { "preset", "scale", "msaa", "shadow", "volumetric", "particles", "ssao", "vsync", "fps", "volume", "music", "effects" };
+
+	// FMOD's licence asks for this line in every game that ships its engine (EULA clause 3).
+	const char* kAudioCredit = "소리 엔진: FMOD Studio, Firelight Technologies Pty Ltd.";
 }
 
 void Game::ApplyOptions()
@@ -46,6 +50,12 @@ void Game::ApplyOptions()
 	s.ssao = optionChoice[OPT_SSAO] == 1;
 	s.vsync = optionChoice[OPT_VSYNC] == 0;
 	renderer->ApplySettings(s);
+	ApplyVolumes();
+}
+
+void Game::ApplyVolumes()
+{
+	audio.SetVolumes(optionChoice[OPT_VOLUME] * 0.1f, optionChoice[OPT_MUSIC] * 0.1f, optionChoice[OPT_EFFECTS] * 0.1f);
 }
 
 void Game::SetPreset(int preset)
@@ -95,6 +105,17 @@ void Game::ToggleOptions()
 
 void Game::HandleOptionsKey(unsigned char key)
 {
+	if (key == 'w' || key == 's' || key == 'a' || key == 'd') audio.Play(SND_UI_MOVE);
+
+	// Volume stops at its ends rather than wrapping from full to silent.
+	if ((key == 'a' || key == 'd') && optionsCursor >= OPT_VOLUME)
+	{
+		int& v = optionChoice[optionsCursor];
+		v = key == 'd' ? (v < kChoiceCount[optionsCursor] - 1 ? v + 1 : v) : (v > 0 ? v - 1 : 0);
+		ApplyVolumes();
+		return;
+	}
+
 	switch (key)
 	{
 	case 'w':
@@ -139,7 +160,7 @@ void Game::DrawOptionsPanel()
 
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.55f);
 
-	float pw = 600.0f, ph = 410.0f;
+	float pw = 600.0f, ph = 530.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
 	float py = (float)h * 0.5f - ph * 0.5f;
 	renderer->DrawPanelPx(px, py, pw, ph, UI_WINDOW, Vec3(0.10f, 0.11f, 0.10f), 0.94f);
@@ -147,7 +168,7 @@ void Game::DrawOptionsPanel()
 
 	int x = (int)px + 36;
 	int y = (int)py + 44;
-	renderer->DrawTexts(x, y, "그래픽 옵션", kHudInk, true);
+	renderer->DrawTexts(x, y, "그래픽·소리 옵션", kHudInk, true);
 	y += 42;
 
 	char value[64];
@@ -163,6 +184,9 @@ void Game::DrawOptionsPanel()
 		case OPT_VOLUMETRIC: sprintf_s(value, sizeof(value), "%s", c == 0 ? "끔" : (c == 1 ? "낮음" : "높음")); break;
 		case OPT_PARTICLES:  sprintf_s(value, sizeof(value), "%d%%", (int)(kParticles[c] * 100.0f + 0.5f)); break;
 		case OPT_SSAO:       sprintf_s(value, sizeof(value), "%s", c == 1 ? "켬" : "끔"); break;
+		case OPT_VOLUME:
+		case OPT_MUSIC:
+		case OPT_EFFECTS:    sprintf_s(value, sizeof(value), "%d%%", c * 10); break;
 		default:             sprintf_s(value, sizeof(value), "%s", c == 0 ? "켬" : "끔"); break;
 		}
 
@@ -176,6 +200,7 @@ void Game::DrawOptionsPanel()
 		y += 30;
 	}
 
+	renderer->DrawTexts(x, (int)(py + ph) - 52, kAudioCredit, kHudDim, false);
 	renderer->DrawTexts(x, (int)(py + ph) - 22, "W/S 선택    A/D 바꾸기    F4·E 닫기 (저장)", kHudAccent, false);
 }
 

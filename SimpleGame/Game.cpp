@@ -42,6 +42,7 @@ Game::Game(Renderer* r)
 
 void Game::Update(float dt, const bool* keys)
 {
+	UpdateSound(dt);
 	if (messageTimer > 0.0f) messageTimer -= dt;
 
 	// Panels pause the world so choices can be made calmly. Behind her spread-out map, the scene still eases
@@ -286,6 +287,7 @@ void Game::OnKeyDown(unsigned char key)
 		player->rollCooldown = kRollCooldown;
 		player->rollAngle = 0.0f;
 		player->rollDir = Vec3(sinf(player->Yaw()), 0.0f, cosf(player->Yaw()));
+		audio.Play(SND_ROLL);
 		return;
 	}
 

@@ -219,6 +219,7 @@
     <ClCompile Include="Game.cpp" />
     <ClCompile Include="GameActors.cpp" />
     <ClCompile Include="GameAnim.cpp" />
+    <ClCompile Include="GameAudio.cpp" />
     <ClCompile Include="GameCombat.cpp" />
     <ClCompile Include="GameHome.cpp" />
     <ClCompile Include="GameMonitor.cpp" />

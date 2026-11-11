@@ -37,6 +37,7 @@ void Game::UpdateSurvival(float dt)
 		if (torchBattery <= 0.0f)
 		{
 			torchOn = false;
+			audio.Play(SND_TORCH, 1.0f, 0.85f);
 			ShowMessage("손전등이 깜빡이다 꺼진다. 배터리가 다 됐다.", 3.5f);
 		}
 	}
@@ -123,6 +124,7 @@ void Game::EatFood()
 	--source[pick];
 	foodMeter = Minf(foodMeter + FoodValue(pick), 100.0f);
 	PlayPlayerAction("eat");
+	audio.Play(SND_EAT);
 	++mealsEaten;
 
 	char buf[256];
@@ -146,6 +148,7 @@ void Game::DrinkWater()
 	--source[ITEM_CLEAN_WATER];
 	waterMeter = Minf(waterMeter + kFlaskWater, 100.0f);
 	sporeExposure = Maxf(sporeExposure - kFlaskClear, 0.0f);
+	audio.Play(SND_DRINK);
 	ShowMessage("물을 마신다. 물이 포자를 씻어 낸다.", 2.5f);
 }
 
@@ -160,6 +163,7 @@ void Game::ToggleTorch()
 	}
 
 	torchOn = !torchOn;
+	audio.Play(SND_TORCH, 1.0f, torchOn ? 1.0f : 0.85f);
 }
 
 int Game::BagCount() const
@@ -192,6 +196,7 @@ void Game::FindRelic(int id)
 	if (id >= 0 && !relicFound[id])
 	{
 		relicFound[id] = true;
+		audio.Play(SND_RELIC);
 		char buf[256];
 		sprintf_s(buf, sizeof(buf), "유물 도감에 새 기록: %s  (B로 읽기)", RelicName(id));
 		ShowMessage(buf, 4.5f);
@@ -208,6 +213,7 @@ void Game::FindRelic(int id)
 void Game::AddInsight(int amount, const char* text)
 {
 	natureInsight += amount;
+	audio.Play(SND_OBJECTIVE);
 
 	char buf[256];
 	sprintf_s(buf, sizeof(buf), "%s  자연 이해도 %d", text, natureInsight);

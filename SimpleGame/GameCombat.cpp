@@ -31,6 +31,10 @@ namespace
 	const Vec3 kHealColor(0.55f, 0.95f, 0.55f);
 	const Vec3 kHitColor(1.0f, 0.92f, 0.70f);
 
+	const int kHurtSound[ENEMY_TYPE_COUNT] = { SND_MITE_HURT, SND_HUSK_HURT, SND_BOAR_HURT };
+	const int kAlertSound[ENEMY_TYPE_COUNT] = { SND_MITE_ALERT, SND_HUSK_ALERT, SND_BOAR_ALERT };
+	const int kAttackSound[ENEMY_TYPE_COUNT] = { SND_MITE_ATTACK, SND_HUSK_ATTACK, SND_BOAR_ATTACK };
+
 	Vec3 FlatDirection(const Vec3& v)
 	{
 		Vec3 d(v.x, 0.0f, v.z);
@@ -71,6 +75,7 @@ void Game::Attack()
 
 	player->attackTimer = AttackCooldown(stats);
 	player->swingTimer = kSwingTime;
+	audio.Play(player->weapon ? SND_SWING : SND_SWING_HAND);
 
 	Vec3 playerPos = player->Position();
 	Vec3 facing(sinf(player->Yaw()), 0.0f, cosf(player->Yaw()));
@@ -120,7 +125,13 @@ void Game::DamageEnemy(EnemyActor& e, float amount, const Vec3& push)
 		e.state = ENEMY_CHASE;
 	}
 
-	if (e.health <= 0.0f) KillEnemy(e);
+	if (e.health <= 0.0f)
+	{
+		KillEnemy(e);
+		return;
+	}
+	audio.PlayAt(SND_HIT, e.Position());
+	audio.PlayAt(kHurtSound[e.type], e.Position(), 0.8f);
 }
 
 void Game::KillEnemy(EnemyActor& e)
@@ -131,6 +142,8 @@ void Game::KillEnemy(EnemyActor& e)
 	e.stateTimer = kDyingTime;
 	++kills[e.type];
 	hitStop = Maxf(hitStop, kKillStop);
+	audio.PlayAt(SND_HIT_FINAL, e.Position());
+	audio.PlayAt(SND_RELEASE, e.Position(), e.type == ENEMY_MOSS_BOAR ? 1.0f : 0.8f, e.type == ENEMY_MOSS_BOAR ? 0.85f : 1.0f);
 
 	// What the creature was holding is let go as light. Its own generator keeps the drop rolls unchanged.
 	int motes = e.type == ENEMY_MOSS_BOAR ? 16 : 9;
@@ -215,6 +228,7 @@ void Game::DamagePlayer(float amount, const Vec3& push)
 	player->SetPosition(player->Position() + FlatDirection(push) * 0.6f);
 	shake = 1.0f;
 	hurtFlash = 1.0f;
+	audio.Play(SND_PLAYER_HURT);
 
 	char text[16];
 	sprintf_s(text, sizeof(text), "-%d", (int)(amount + 0.5f));
@@ -229,6 +243,7 @@ void Game::FallAsleep(const char* reason)
 	deathTimer = 0.0f;
 	player->swingTimer = 0.0f;
 	ShowMessage(reason, kSleepDuration + 1.0f);
+	audio.Play(SND_SLEEP);
 }
 
 void Game::WakeAtSafePoint()
@@ -241,6 +256,7 @@ void Game::WakeAtSafePoint()
 	player->rollTimer = 0.0f;
 	player->rollAngle = 0.0f;
 	player->hurtTimer = 1.5f;
+	audio.Play(SND_WAKE);
 
 	std::vector<EnemyActor*> enemies = LiveEnemies();
 	for (size_t i = 0; i < enemies.size(); ++i)
@@ -351,6 +367,7 @@ void Game::UpdateEnemy(EnemyActor& e, float dt)
 		{
 			e.state = ENEMY_CHASE;
 			e.provoked = true;
+			audio.PlayAt(kAlertSound[e.type], pos);
 			if (e.guarding) ShowMessage("잠든 이 곁의 멧돼지가 깨어난다! 지키던 잠에 다가온 것을 쫓아낸다.", 3.5f);
 		}
 		break;
@@ -370,6 +387,8 @@ void Game::UpdateEnemy(EnemyActor& e, float dt)
 			e.state = ENEMY_WINDUP;
 			e.stateTimer = info.windup;
 			e.strikeDir = toPlayerDir;
+			// The boar snorts as it lowers its head: the cue, with the red glow, to roll aside.
+			if (e.type == ENEMY_MOSS_BOAR) audio.PlayAt(SND_BOAR_ALERT, pos, 0.9f, 1.15f);
 		}
 		else
 		{
@@ -387,6 +406,7 @@ void Game::UpdateEnemy(EnemyActor& e, float dt)
 			e.state = ENEMY_STRIKE;
 			e.stateTimer = info.lunge > 0.0f ? 0.4f : 0.15f;
 			e.strikeHit = false;
+			audio.PlayAt(kAttackSound[e.type], pos);
 		}
 		break;
 
@@ -559,7 +579,11 @@ ItemActor* Game::DropItem(int type, const Vec3& pos, int chunkX, int chunkZ, int
 void Game::PickUp(ItemActor& item)
 {
 	const ItemInfo& info = GetItemInfo(item.type);
-	if (item.type != ITEM_RELIC) ShowMessage(info.pickupText, 3.5f);
+	if (item.type != ITEM_RELIC)
+	{
+		ShowMessage(info.pickupText, 3.5f);
+		audio.Play(SND_PICKUP);
+	}
 	++pickups[item.type];
 	PlayPlayerAction("pickup");
 
@@ -633,6 +657,7 @@ void Game::UseHerb()
 	++herbsUsed;
 	float heal = Minf(maxHealth * kHerbHeal, maxHealth - health);
 	health += heal;
+	audio.Play(SND_HERB);
 
 	char text[16];
 	sprintf_s(text, sizeof(text), "+%d", (int)(heal + 0.5f));
@@ -652,6 +677,7 @@ void Game::GrantXp(int amount)
 
 	health = MaxHealth(stats);
 	levelUpTimer = kLevelUpTime;
+	audio.Play(SND_LEVEL_UP);
 
 	// Spore light wells up around the player and rises away.
 	Vec3 feet = player->Position();
@@ -702,6 +728,7 @@ void Game::HandleStatPanelKey(unsigned char key)
 {
 	int pendingTotal = 0;
 	for (int i = 0; i < STAT_COUNT; ++i) pendingTotal += pendingPoints[i];
+	if (key == 'w' || key == 's' || key == 'a' || key == 'd') audio.Play(SND_UI_MOVE);
 
 	switch (key)
 	{
@@ -750,6 +777,7 @@ void Game::ConfirmStats()
 	health += MaxHealth(stats) - oldMax;
 	++statConfirmations;
 	statPanelOpen = false;
+	audio.Play(SND_UI_CONFIRM);
 
 	char buf[256];
 	sprintf_s(buf, sizeof(buf), "능력치를 분배했다. 남은 점수 %d점.", stats.unspentPoints);
