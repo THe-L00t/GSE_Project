@@ -441,6 +441,12 @@ private:
 	void UpdateWisps(float dt);
 	void DrawLevelUpRings();
 
+	// GameTitle.cpp: the title over the village's first morning, until play is started from it
+	void UpdateTitle(float dt);
+	void HandleTitleKey(unsigned char key);
+	void DrawTitleScreen();
+	float TitleMist() const;   // [0,1] the extra mist the title shows the village through, lifting as play begins
+
 	// GameAudio.cpp: music, beds and the sounds that come of what changed, every frame, paused or not
 	void UpdateSound(float dt);
 	int  RegionMusic() const;
@@ -697,6 +703,11 @@ private:
 	float messageTimer = 0.0f;
 	std::string prompt;
 	bool  quit = false;
+
+	bool  onTitle = true;         // the title screen, before play has begun
+	float titleTime = 0.0f;       // seconds the title has shown; a key during the reveal skips to the menu
+	float titleLeave = -1.0f;     // >= 0 while the title gives way to play
+	int   titleCursor = 0;
 
 	// Where this frame's HUD columns end, so each piece goes under the last one instead of on top of it.
 	float hudLeftBottom = 0.0f;

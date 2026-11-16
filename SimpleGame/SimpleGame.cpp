@@ -313,7 +313,7 @@ int main(int argc, char **argv)
 	glfwWindowHint(GLFW_STENCIL_BITS, 0);
 	glfwWindowHint(GLFW_POSITION_X, 80);
 	glfwWindowHint(GLFW_POSITION_Y, 40);
-	g_Window = glfwCreateWindow(1280, 720, "Mulangae Village - SimpleGame Prototype", NULL, NULL);
+	g_Window = glfwCreateWindow(1280, 720, "네가 살 곳", NULL, NULL);
 	if (g_Window == NULL)
 	{
 		glfwTerminate();

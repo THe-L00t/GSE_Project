@@ -98,11 +98,19 @@ void Game::UpdateSound(float dt)
 {
 	if (!audio.Ready()) return;
 
-	const Vec3& pos = player->Position();
+	// Under the title the ear goes where the view drifts, so the pond swells as it passes over.
+	Vec3 pos = onTitle ? camera->Position() : player->Position();
 	bool paused = MenuOpen() || (level == LEVEL_ROUTE && DialogOpen()) || hitStop > 0.0f;
 	bool awake = deathTimer < 0.0f;
 
-	if (!heard.started)
+	if (onTitle)
+	{
+		// Nothing has begun yet; the place's bell waits for play.
+		heard.level = level;
+		heard.tutorial = tutorial;
+		heard.guide = guide;
+	}
+	else if (!heard.started)
 	{
 		heard.started = true;
 		heard.level = level;
@@ -208,7 +216,11 @@ void Game::UpdateSound(float dt)
 	bool recalling = voice == "하율" || voice == "기억 속 할머니";
 
 	int music = RegionMusic();
-	if (music != MUS_ENDING && music != MUS_HOME)
+	if (onTitle)
+	{
+		music = MUS_TITLE;
+	}
+	else if (music != MUS_ENDING && music != MUS_HOME)
 	{
 		if (dreaming) music = MUS_MEMORY;
 		else if (heard.combatHold > 0.0f) music = MUS_COMBAT;

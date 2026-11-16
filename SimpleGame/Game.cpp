@@ -45,6 +45,13 @@ void Game::Update(float dt, const bool* keys)
 	UpdateSound(dt);
 	if (messageTimer > 0.0f) messageTimer -= dt;
 
+	// Before play begins the village only breathes under the title.
+	if (onTitle)
+	{
+		UpdateTitle(dt);
+		return;
+	}
+
 	// Panels pause the world so choices can be made calmly. Behind her spread-out map, the scene still eases
 	// into her pencil, and the mark where Hayul stands still pulses.
 	if (MenuOpen())
@@ -212,6 +219,12 @@ void Game::OnKeyDown(unsigned char key)
 		return;
 	}
 
+	if (onTitle)
+	{
+		HandleTitleKey(key);
+		return;
+	}
+
 	if (statPanelOpen)
 	{
 		HandleStatPanelKey(key);
@@ -319,6 +332,7 @@ void Game::ZoomBy(float steps)
 void Game::SkipToRoute()
 {
 	if (level == LEVEL_ROUTE) return;
+	onTitle = false;
 
 	// Skipping the tutorial still sends you off with what the village would have given.
 	if (tutorial < TUT_LEAVE)
@@ -417,14 +431,17 @@ void Game::Render()
 	// Entering Route 32, the fog lifts off the road. Reaching town it swells for a breath, then lifts off the rooftops.
 	float townHaze = 0.0f;
 	if (townCardTimer >= 0.0f) townHaze = SmoothStep(0.0f, 0.8f, townCardTimer) * (1.0f - SmoothStep(0.8f, 5.0f, townCardTimer)) * 0.6f;
-	float haze = 0.08f + sporeExposure * 0.34f + routeIntroHaze * 0.7f + townHaze;
-	float vignette = 0.28f + sporeExposure * 0.42f;
+	// The title shows the village through a thicker morning mist, which lifts as play begins.
+	float haze = 0.08f + sporeExposure * 0.34f + routeIntroHaze * 0.7f + townHaze + TitleMist() * 0.28f;
+	float vignette = 0.28f + sporeExposure * 0.42f + TitleMist() * 0.12f;
 	renderer->DrawAtmosphere(vignette, haze, Vec3(0.42f, 0.70f, 0.62f));
 
 	hudLeftBottom = 0.0f;
 	hudRightBottom = 0.0f;
 	hudObjectiveRight = 0.0f;
-	if (level == LEVEL_VILLAGE)
+	if (onTitle)
+		DrawTitleScreen();
+	else if (level == LEVEL_VILLAGE)
 		DrawVillageHud();
 	else
 		DrawRouteHud();

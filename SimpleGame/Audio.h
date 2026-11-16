@@ -89,6 +89,7 @@ enum MusicId
 	MUS_ENDING,
 	MUS_MEMORY,
 	MUS_COMBAT,
+	MUS_TITLE,
 	MUS_COUNT
 };
 

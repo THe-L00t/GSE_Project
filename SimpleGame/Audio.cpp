@@ -76,7 +76,7 @@ namespace
 	const char* kMusicNames[MUS_COUNT] =
 	{
 		"bgm_village_day", "bgm_village_night", "bgm_grief", "bgm_road_day", "bgm_road_night", "bgm_town",
-		"bgm_ridge", "bgm_city", "bgm_home", "bgm_ending", "bgm_memory", "bgm_combat",
+		"bgm_ridge", "bgm_city", "bgm_home", "bgm_ending", "bgm_memory", "bgm_combat", "bgm_title",
 	};
 
 	struct LoopFile
