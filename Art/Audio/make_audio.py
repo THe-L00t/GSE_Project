@@ -119,6 +119,7 @@ SPEC = {
 	"bgm_ending":        ("music", "emotional orchestral ambient, piano and strings, lantern lights rising into a great tree, farewell and a new home, hopeful, tender", 120, 310, (5.0,), 64),
 	"bgm_memory":        ("music", "dreamy reversed piano and soft tape-warped pads, a faded memory, sepia, lo-fi ambient, nostalgic", 75, 311, (4.0,), 60),
 	"bgm_combat":        ("music", "tense ambient percussion, low taiko drums and pulsing strings, dark but dreamy, not aggressive, steady", 90, 312, (3.0,), 100),
+	"bgm_title":         ("music", "slow dreamy ambient overture, soft felt piano and distant gayageum over a warm misty pad, morning fog over a sleeping Korean village, glowing spores drifting, tender, hopeful, quiet", 90, 313, (4.0,), 62),
 }
 
 
