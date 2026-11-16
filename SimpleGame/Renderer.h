@@ -229,8 +229,13 @@ public:
 	void DrawMap(float x, float y, float w, float h, const MapParams& params);
 
 	// UTF-8 text with y on the baseline. Consecutive strings share one draw until another UI draw.
-	void DrawTexts(int x, int y, const char* text, const Vec3& color, bool large);
+	void DrawTexts(int x, int y, const char* text, const Vec3& color, bool large, float alpha = 1.0f);
 	int  TextWidth(const char* text, bool large);
+
+	// The game's name in a face of its own: the letters gather out of the mist as reveal goes from 0 to 1, moss
+	// grows up from their feet and a spore glint runs across them now and then (Text.fs).
+	void DrawTitleText(int x, int y, const char* text, const Vec3& color, float reveal);
+	int  TitleTextWidth(const char* text);
 
 	// Kept from the course template.
 	void DrawSolidRect(float x, float y, float z, float size, float r, float g, float b, float a);
@@ -435,7 +440,7 @@ private:
 	{
 		float x, y;
 		float u, v;
-		float r, g, b;
+		float r, g, b, a;
 	};
 
 	struct OverlayParams
@@ -472,6 +477,8 @@ private:
 	void UploadWeather(GLint seasonLoc, GLint weatherLoc) const;
 	void DrawPixelQuad(float x, float y, float w, float h, const OverlayParams& params);
 	void DrawOverlayQuad(float rx, float ry, float rw, float rh, const OverlayParams& params);
+	void QueueText(int face, int x, int y, const char* text, const Vec3& color, float alpha);
+	int  FaceWidth(int face, const char* text);
 	void FlushText();
 
 	void CreateTargets(int sizeX, int sizeY);
@@ -507,12 +514,20 @@ private:
 	GLuint mapShader = 0;
 	MapLocations mapLoc;
 
-	// Small and large faces; each queue holds glyph quads waiting for FlushText.
-	Font   fonts[2];
-	std::vector<TextVertex> textQueue[2];
+	// Small, large and title faces; each queue holds glyph quads waiting for FlushText.
+	static const int kFaceCount = 3;
+	static const int kTitleFace = 2;
+	Font   fonts[kFaceCount];
+	std::vector<TextVertex> textQueue[kFaceCount];
 	GLuint vboText = 0;
 	GLint  textScreen = -1;
 	GLint  textAtlas = -1;
+	GLint  textMode = -1;
+	GLint  textTime = -1;
+	GLint  textReveal = -1;
+	GLint  textBox = -1;
+	float  titleReveal = 1.0f;
+	float  titleBox[4] = {};    // the title's pixel rectangle: left, top, width, height
 
 	// Scene targets. sceneTex is the resolved HDR image; msFbo exists only when multisampling is available.
 	GLuint msFbo = 0;

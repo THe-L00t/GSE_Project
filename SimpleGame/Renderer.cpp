@@ -16,6 +16,7 @@
 namespace
 {
 	const Vec3 kFireflyField(56.0f, 3.2f, 56.0f);   // the box the fireflies wander in, around the camera
+	const float kTitlePixels = 96.0f;               // the game's name on the title screen
 
 	void LogValidation(GLuint program, const char* name)
 	{
@@ -83,6 +84,7 @@ void Renderer::Initialize(int sizeX, int sizeY)
 
 	fonts[0].Load("Fonts/NanumGothic-Regular.ttf", 16.0f);
 	fonts[1].Load("Fonts/NanumGothic-Bold.ttf", 22.0f);
+	fonts[kTitleFace].Load("Fonts/NanumGothic-Bold.ttf", kTitlePixels);
 
 	CreateTargets(sizeX, sizeY);
 	CreateShadowMap();
@@ -631,6 +633,10 @@ void Renderer::CacheUniformLocations()
 
 	textScreen = glGetUniformLocation(textShader, "u_Screen");
 	textAtlas = glGetUniformLocation(textShader, "u_Atlas");
+	textMode = glGetUniformLocation(textShader, "u_Mode");
+	textTime = glGetUniformLocation(textShader, "u_Time");
+	textReveal = glGetUniformLocation(textShader, "u_Reveal");
+	textBox = glGetUniformLocation(textShader, "u_Box");
 
 	mapLoc.rect = glGetUniformLocation(mapShader, "u_Rect");
 	mapLoc.size = glGetUniformLocation(mapShader, "u_Size");
@@ -1998,11 +2004,36 @@ void Renderer::DrawMap(float x, float y, float w, float h, const MapParams& para
 	glDisableVertexAttribArray(mapLoc.positionAttrib);
 }
 
-void Renderer::DrawTexts(int x, int y, const char* text, const Vec3& color, bool large)
+void Renderer::DrawTexts(int x, int y, const char* text, const Vec3& color, bool large, float alpha)
 {
-	if (text == NULL || *text == 0) return;
+	QueueText(large ? 1 : 0, x, y, text, color, alpha);
+}
 
-	const int face = large ? 1 : 0;
+int Renderer::TextWidth(const char* text, bool large)
+{
+	return FaceWidth(large ? 1 : 0, text);
+}
+
+void Renderer::DrawTitleText(int x, int y, const char* text, const Vec3& color, float reveal)
+{
+	// One title at a time: the face's whole queue is drawn with this reveal and box.
+	titleReveal = reveal;
+	titleBox[0] = (float)x;
+	titleBox[1] = (float)y - kTitlePixels * 0.82f;
+	titleBox[2] = (float)FaceWidth(kTitleFace, text);
+	titleBox[3] = kTitlePixels;
+	QueueText(kTitleFace, x, y, text, color, 1.0f);
+}
+
+int Renderer::TitleTextWidth(const char* text)
+{
+	return FaceWidth(kTitleFace, text);
+}
+
+void Renderer::QueueText(int face, int x, int y, const char* text, const Vec3& color, float alpha)
+{
+	if (text == NULL || *text == 0 || alpha <= 0.0f) return;
+
 	Font& font = fonts[face];
 	if (!font.IsLoaded()) return;
 
@@ -2020,10 +2051,10 @@ void Renderer::DrawTexts(int x, int y, const char* text, const Vec3& color, bool
 			float x1 = x0 + (float)g.w;
 			float y1 = y0 + (float)g.h;
 
-			TextVertex a = { x0, y0, g.u0, g.v0, color.x, color.y, color.z };
-			TextVertex b = { x1, y0, g.u1, g.v0, color.x, color.y, color.z };
-			TextVertex c = { x1, y1, g.u1, g.v1, color.x, color.y, color.z };
-			TextVertex d = { x0, y1, g.u0, g.v1, color.x, color.y, color.z };
+			TextVertex a = { x0, y0, g.u0, g.v0, color.x, color.y, color.z, alpha };
+			TextVertex b = { x1, y0, g.u1, g.v0, color.x, color.y, color.z, alpha };
+			TextVertex c = { x1, y1, g.u1, g.v1, color.x, color.y, color.z, alpha };
+			TextVertex d = { x0, y1, g.u0, g.v1, color.x, color.y, color.z, alpha };
 			queue.push_back(a);
 			queue.push_back(b);
 			queue.push_back(c);
@@ -2036,11 +2067,11 @@ void Renderer::DrawTexts(int x, int y, const char* text, const Vec3& color, bool
 	}
 }
 
-int Renderer::TextWidth(const char* text, bool large)
+int Renderer::FaceWidth(int face, const char* text)
 {
 	if (text == NULL) return 0;
 
-	Font& font = fonts[large ? 1 : 0];
+	Font& font = fonts[face];
 	if (!font.IsLoaded()) return 0;
 
 	float width = 0.0f;
@@ -2051,11 +2082,16 @@ int Renderer::TextWidth(const char* text, bool large)
 
 void Renderer::FlushText()
 {
-	if (textQueue[0].empty() && textQueue[1].empty()) return;
+	bool queued = false;
+	for (int face = 0; face < kFaceCount; ++face) queued = queued || !textQueue[face].empty();
+	if (!queued) return;
 
 	glUseProgram(textShader);
 	glUniform2f(textScreen, (float)windowSizeX, (float)windowSizeY);
 	glUniform1i(textAtlas, 0);
+	glUniform1f(textTime, time);
+	glUniform1f(textReveal, titleReveal);
+	glUniform4f(textBox, titleBox[0], titleBox[1], titleBox[2], titleBox[3]);
 	glActiveTexture(GL_TEXTURE0);
 
 	const GLsizei stride = (GLsizei)sizeof(TextVertex);
@@ -2064,15 +2100,16 @@ void Renderer::FlushText()
 	glEnableVertexAttribArray(1);
 	glEnableVertexAttribArray(2);
 
-	for (int face = 0; face < 2; ++face)
+	for (int face = 0; face < kFaceCount; ++face)
 	{
 		std::vector<TextVertex>& queue = textQueue[face];
 		if (queue.empty()) continue;
 
+		glUniform1i(textMode, face == kTitleFace ? 1 : 0);
 		glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(queue.size() * sizeof(TextVertex)), &queue[0], GL_STREAM_DRAW);
 		glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, stride, (void*)0);
 		glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 2));
-		glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 4));
+		glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 4));
 
 		glBindTexture(GL_TEXTURE_2D, fonts[face].Texture());
 		glDrawArrays(GL_TRIANGLES, 0, (GLsizei)queue.size());
