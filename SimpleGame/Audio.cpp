@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "Audio.h"
 
+#include <chrono>
 #include <cstdio>
 #include <string>
 
@@ -109,6 +110,9 @@ namespace
 	const float kMusicFadeOut = 2.0f;
 	const float kLoopFade = 1.5f;
 
+	const std::chrono::milliseconds kTick(10);
+	const float kMaxStep = 0.1f;        // a thread held up for long must not snap every fade at once
+
 	FMOD_VECTOR ToFmod(const Vec3& v)
 	{
 		FMOD_VECTOR f = { v.x, v.y, v.z };
@@ -161,10 +165,22 @@ Audio::Audio()
 	}
 
 	LoadAll();
+
+	running = true;
+	worker = std::thread(&Audio::Run, this);
 }
 
 Audio::~Audio()
 {
+	if (worker.joinable())
+	{
+		{
+			std::lock_guard<std::mutex> hold(lock);
+			running = false;
+		}
+		wake.notify_one();
+		worker.join();
+	}
 	if (engine) engine->release();
 }
 
@@ -232,74 +248,145 @@ FMOD::Channel* Audio::Start(int id, float volume, float pitch)
 	return ch;
 }
 
+void Audio::Post(const Shot& shot)
+{
+	if (!engine) return;
+	{
+		std::lock_guard<std::mutex> hold(lock);
+		posted.push_back(shot);
+	}
+	wake.notify_one();
+}
+
 void Audio::Play(int id, float volume, float pitch)
 {
-	FMOD::Channel* ch = Start(id, volume, pitch);
-	if (!ch) return;
-	ch->setMode(FMOD_2D);
-	ch->setPaused(false);
+	Shot s;
+	s.id = id;
+	s.volume = volume;
+	s.pitch = pitch;
+	Post(s);
 }
 
 void Audio::PlayAt(int id, const Vec3& pos, float volume, float pitch)
 {
-	FMOD::Channel* ch = Start(id, volume, pitch);
-	if (!ch) return;
-	FMOD_VECTOR p = ToFmod(pos + Vec3(0.0f, 1.0f, 0.0f));
-	FMOD_VECTOR still = { 0.0f, 0.0f, 0.0f };
-	ch->set3DAttributes(&p, &still);
-	ch->set3DLevel(kPanLevel);
-	ch->setPaused(false);
+	Shot s;
+	s.id = id;
+	s.pos = pos;
+	s.volume = volume;
+	s.pitch = pitch;
+	s.placed = true;
+	Post(s);
+}
+
+void Audio::SetListener(const Vec3& listener, float viewYaw)
+{
+	std::lock_guard<std::mutex> hold(lock);
+	asked.listener = listener;
+	asked.viewYaw = viewYaw;
 }
 
 void Audio::SetMusic(int id)
 {
-	music = (id >= 0 && id < MUS_COUNT) ? id : MUS_NONE;
+	std::lock_guard<std::mutex> hold(lock);
+	asked.music = (id >= 0 && id < MUS_COUNT) ? id : MUS_NONE;
 }
 
 void Audio::SetLoop(int id, float volume)
 {
 	if (id < 0 || id >= LOOP_COUNT) return;
-	loopTargets[id] = Saturatef(volume);
+	std::lock_guard<std::mutex> hold(lock);
+	asked.loopTargets[id] = Saturatef(volume);
 }
 
 void Audio::SetLoopAt(int id, float volume, const Vec3& pos)
 {
 	if (id < 0 || id >= LOOP_COUNT) return;
-	loopTargets[id] = Saturatef(volume);
-	loopPos[id] = pos;
+	std::lock_guard<std::mutex> hold(lock);
+	asked.loopTargets[id] = Saturatef(volume);
+	asked.loopPos[id] = pos;
 }
 
 void Audio::SetMuffle(float amount)
 {
-	muffle = Saturatef(amount);
+	std::lock_guard<std::mutex> hold(lock);
+	asked.muffle = Saturatef(amount);
 }
 
 void Audio::SetVolumes(float master, float musicVolume, float effects)
 {
-	if (!engine) return;
-	FMOD::ChannelGroup* top = nullptr;
-	if (engine->getMasterChannelGroup(&top) == FMOD_OK && top) top->setVolume(master);
-	musicGroup->setVolume(musicVolume * kMusicGain);
-	loopGroup->setVolume(effects);
-	sfxGroup->setVolume(effects);
-	uiGroup->setVolume(effects);
+	std::lock_guard<std::mutex> hold(lock);
+	asked.master = master;
+	asked.musicVolume = musicVolume;
+	asked.effects = effects;
 }
 
-void Audio::Update(float dt, const Vec3& listener, float viewYaw)
+void Audio::Run()
 {
-	if (!engine) return;
+	typedef std::chrono::steady_clock Clock;
+
+	std::vector<Shot> shots;
+	Request want;
+	Clock::time_point last = Clock::now();
+
+	std::unique_lock<std::mutex> hold(lock);
+	while (running)
+	{
+		// A pass every tick for the fades, and at once when a sound is asked for, so a blow is not heard late.
+		wake.wait_until(hold, last + kTick, [this]() { return !running || !posted.empty(); });
+		if (!running) break;
+		shots.swap(posted);
+		want = asked;
+		hold.unlock();
+
+		Clock::time_point now = Clock::now();
+		float dt = Minf(std::chrono::duration<float>(now - last).count(), kMaxStep);
+		last = now;
+		Mix(dt, want, shots);
+		shots.clear();
+
+		hold.lock();
+	}
+}
+
+void Audio::Mix(float dt, const Request& want, const std::vector<Shot>& shots)
+{
 	clock += dt;
 
-	FMOD_VECTOR ear = ToFmod(listener + Vec3(0.0f, 1.0f, 0.0f));
+	FMOD::ChannelGroup* top = nullptr;
+	if (engine->getMasterChannelGroup(&top) == FMOD_OK && top) top->setVolume(want.master);
+	musicGroup->setVolume(want.musicVolume * kMusicGain);
+	loopGroup->setVolume(want.effects);
+	sfxGroup->setVolume(want.effects);
+	uiGroup->setVolume(want.effects);
+
+	FMOD_VECTOR ear = ToFmod(want.listener + Vec3(0.0f, 1.0f, 0.0f));
 	FMOD_VECTOR still = { 0.0f, 0.0f, 0.0f };
-	FMOD_VECTOR forward = { -sinf(viewYaw), 0.0f, -cosf(viewYaw) };
+	FMOD_VECTOR forward = { -sinf(want.viewYaw), 0.0f, -cosf(want.viewYaw) };
 	FMOD_VECTOR up = { 0.0f, 1.0f, 0.0f };
 	engine->set3DListenerAttributes(0, &ear, &still, &forward, &up);
+
+	for (size_t i = 0; i < shots.size(); ++i)
+	{
+		const Shot& s = shots[i];
+		FMOD::Channel* ch = Start(s.id, s.volume, s.pitch);
+		if (!ch) continue;
+		if (s.placed)
+		{
+			FMOD_VECTOR p = ToFmod(s.pos + Vec3(0.0f, 1.0f, 0.0f));
+			ch->set3DAttributes(&p, &still);
+			ch->set3DLevel(kPanLevel);
+		}
+		else
+		{
+			ch->setMode(FMOD_2D);
+		}
+		ch->setPaused(false);
+	}
 
 	// Every track keeps its own place: one faded out and asked for again comes back where it was.
 	for (int i = 0; i < MUS_COUNT; ++i)
 	{
-		musicLevels[i] = EaseLevel(musicLevels[i], i == music ? 1.0f : 0.0f, kMusicFadeIn, kMusicFadeOut, dt);
+		musicLevels[i] = EaseLevel(musicLevels[i], i == want.music ? 1.0f : 0.0f, kMusicFadeIn, kMusicFadeOut, dt);
 		if (musicLevels[i] > 0.0f && !Alive(musicChannels[i]) && musicSounds[i])
 		{
 			musicChannels[i] = nullptr;
@@ -325,7 +412,7 @@ void Audio::Update(float dt, const Vec3& listener, float viewYaw)
 
 	for (int i = 0; i < LOOP_COUNT; ++i)
 	{
-		loopLevels[i] = EaseLevel(loopLevels[i], loopTargets[i], kLoopFade, kLoopFade, dt);
+		loopLevels[i] = EaseLevel(loopLevels[i], want.loopTargets[i], kLoopFade, kLoopFade, dt);
 		if (loopLevels[i] > 0.001f && !Alive(loopChannels[i]) && loopSounds[i])
 		{
 			loopChannels[i] = nullptr;
@@ -351,16 +438,16 @@ void Audio::Update(float dt, const Vec3& listener, float viewYaw)
 		loopChannels[i]->setVolume(loopLevels[i]);
 		if (kLoops[i].placed)
 		{
-			FMOD_VECTOR p = ToFmod(loopPos[i] + Vec3(0.0f, 1.0f, 0.0f));
+			FMOD_VECTOR p = ToFmod(want.loopPos[i] + Vec3(0.0f, 1.0f, 0.0f));
 			loopChannels[i]->set3DAttributes(&p, &still);
 		}
 	}
 
 	if (lowpass)
 	{
-		bool clear = muffle < 0.01f;
+		bool clear = want.muffle < 0.01f;
 		lowpass->setBypass(clear);
-		if (!clear) lowpass->setParameterFloat(FMOD_DSP_LOWPASS_SIMPLE_CUTOFF, 22000.0f * powf(600.0f / 22000.0f, muffle));
+		if (!clear) lowpass->setParameterFloat(FMOD_DSP_LOWPASS_SIMPLE_CUTOFF, 22000.0f * powf(600.0f / 22000.0f, want.muffle));
 	}
 
 	engine->update();

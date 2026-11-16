@@ -266,5 +266,5 @@ void Game::UpdateSound(float dt)
 	if (!awake) muffle = Maxf(muffle, Saturatef(deathTimer / kSinkTime));
 	audio.SetMuffle(muffle);
 
-	audio.Update(dt, pos, camera->Yaw());
+	audio.SetListener(pos, camera->Yaw());
 }

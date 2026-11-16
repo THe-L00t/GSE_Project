@@ -1,5 +1,10 @@
 #pragma once
 
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#include <vector>
+
 #include "Math3D.h"
 #include "Random.h"
 
@@ -103,6 +108,8 @@ enum LoopId
 	LOOP_COUNT
 };
 
+// Everything is loaded before the game starts; after that FMOD is touched only on a thread of its own, and the
+// calls below just leave word for it.
 class Audio
 {
 public:
@@ -112,13 +119,13 @@ public:
 	bool Ready() const { return engine != nullptr; }
 
 	// Once a frame: the ear stands at the player and faces up the screen.
-	void Update(float dt, const Vec3& listener, float viewYaw);
+	void SetListener(const Vec3& listener, float viewYaw);
 
 	void Play(int id, float volume = 1.0f, float pitch = 1.0f);
 	void PlayAt(int id, const Vec3& pos, float volume = 1.0f, float pitch = 1.0f);
 
 	void SetMusic(int id);
-	int  Music() const { return music; }
+	int  Music() const { return asked.music; }
 
 	void SetLoop(int id, float volume);
 	void SetLoopAt(int id, float volume, const Vec3& pos);
@@ -129,8 +136,36 @@ public:
 private:
 	static const int kMaxVariants = 6;
 
+	struct Shot
+	{
+		int   id = 0;
+		Vec3  pos;
+		float volume = 1.0f;
+		float pitch = 1.0f;
+		bool  placed = false;
+	};
+
+	// What the game wants heard. The game writes it, the sound thread takes a copy each pass.
+	struct Request
+	{
+		Vec3  listener;
+		float viewYaw = 0.0f;
+		int   music = MUS_NONE;
+		float loopTargets[LOOP_COUNT] = {};
+		Vec3  loopPos[LOOP_COUNT];
+		float muffle = 0.0f;
+		float master = 1.0f;
+		float musicVolume = 1.0f;
+		float effects = 1.0f;
+	};
+
+	void Post(const Shot& shot);
+	void Run();
+	void Mix(float dt, const Request& want, const std::vector<Shot>& shots);
 	FMOD::Channel* Start(int id, float volume, float pitch);
 	void LoadAll();
+
+	// ---- the sound thread's own, once it has started ----
 
 	FMOD::System*       engine = nullptr;
 	FMOD::ChannelGroup* worldGroup = nullptr;
@@ -149,14 +184,19 @@ private:
 	FMOD::Sound*   musicSounds[MUS_COUNT] = {};
 	FMOD::Channel* musicChannels[MUS_COUNT] = {};
 	float          musicLevels[MUS_COUNT] = {};
-	int            music = MUS_NONE;
 
 	FMOD::Sound*   loopSounds[LOOP_COUNT] = {};
 	FMOD::Channel* loopChannels[LOOP_COUNT] = {};
 	float          loopLevels[LOOP_COUNT] = {};
-	float          loopTargets[LOOP_COUNT] = {};
-	Vec3           loopPos[LOOP_COUNT];
 
-	float muffle = 0.0f;
-	Rng   rng{ 0xA0D10ULL };
+	Rng rng{ 0xA0D10ULL };
+
+	// ---- shared with the game, under the lock ----
+
+	std::mutex              lock;
+	std::condition_variable wake;
+	std::vector<Shot>       posted;
+	Request                 asked;
+	bool                    running = false;
+	std::thread             worker;
 };
