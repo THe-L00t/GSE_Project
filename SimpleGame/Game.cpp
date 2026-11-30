@@ -211,7 +211,13 @@ void Game::UpdateCamera(float dt)
 	// A beat that names someone lying there turns the view to them in the same way, and back once it closes.
 	if (!DialogOpen()) beatLook = false;
 	lookPan = Saturatef(lookPan + (beatLook ? dt : -dt) * 1.4f);
-	if (lookPan > 0.0f) target = LerpV(target, beatLookAt, SmoothStep(0.0f, 1.0f, lookPan));
+	if (lookPan > 0.0f)
+	{
+		// And comes in close, as Hayul would, to see who lies there.
+		float k = SmoothStep(0.0f, 1.0f, lookPan);
+		target = LerpV(target, beatLookAt, k);
+		height = Lerpf(height, Minf(height, 10.0f), k);
+	}
 	camera->SetPosition(LerpV(camera->Position(), target, 1.0f - expf(-6.0f * dt)));
 	camera->orthoHeight += (height - camera->orthoHeight) * (1.0f - expf(-10.0f * dt));
 }
@@ -406,6 +412,12 @@ void Game::Render()
 	if (level == LEVEL_ROUTE)
 	{
 		PrepareChunkView();
+		// The ring round whoever a beat looks at, and once it has faded, off again.
+		if (lookPan > 0.0f || lookOutlined)
+		{
+			OutlineAround(beatLookAt, 2.5f, SmoothStep(0.0f, 1.0f, lookPan));
+			lookOutlined = lookPan > 0.0f;
+		}
 		// While a find is held up, only it keeps its ring and its light; the place waits until the dialog closes.
 		if (outlineMemo >= 0)
 		{

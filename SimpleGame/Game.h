@@ -544,6 +544,7 @@ private:
 	const char* NarrationSpeaker() const;   // who says the line on screen now; empty when none
 	bool StoryCalm() const;   // nothing hostile close or closing in
 	void RecallAt(int index); // one of Hayul's memories of grandmother, said over play
+	void OutlineAround(const Vec3& at, float within, float strength);
 	bool MapOwned() const;    // found beside grandmother with her letter
 	void DrawMapPanel();      // M: her map spread out, notes beside the places they speak of
 	void DrawGrandmaMap(float x, float y, float w, float h, bool notes, int focus = -1);
@@ -682,6 +683,7 @@ private:
 	bool  beatLook = false;           // the open beat has turned the view to beatLookAt
 	Vec3  beatLookAt;
 	float lookPan = 0.0f;             // [0,1] how far the view has gone to it
+	bool  lookOutlined = false;       // the ring round it is on and must be taken off once the view is back
 
 	CharacterStats stats;
 	float health = 76.0f;

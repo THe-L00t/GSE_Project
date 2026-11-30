@@ -422,6 +422,25 @@ void Game::OutlineMemoPlace(int memo, float strength)
 	}
 }
 
+void Game::OutlineAround(const Vec3& at, float within, float strength)
+{
+	// Whoever a beat turns the view to (the parents, Dohyeon's wife) is ringed in warm light while it is told.
+	int cx, cz;
+	ChunkMap::ChunkCoords(at, cx, cz);
+	std::unordered_map<uint64_t, ChunkActor*>::iterator found = chunkActors.find(ChunkMap::Key(cx, cz));
+	if (found == chunkActors.end()) return;
+	ChunkActor* chunk = found->second;
+	for (size_t i = 0; i < chunk->ChildCount(); ++i)
+	{
+		Actor* child = chunk->Child(i);
+		if (child->Kind() != ACTOR_PROP) continue;
+		PropActor* prop = static_cast<PropActor*>(child);
+		if (DistXZ(prop->Position(), at) > within) continue;
+		prop->outline = strength;
+		prop->outlineColor = Vec3(1.00f, 0.84f, 0.56f);
+	}
+}
+
 void Game::NoteFirstFind(int itemType)
 {
 	if (level != LEVEL_ROUTE || firstFound[itemType]) return;
