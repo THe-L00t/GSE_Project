@@ -74,6 +74,10 @@ std::string Game::MonitorJson() const
 		   parentsFound ? "true" : "false", rootReached ? "true" : "false", built, settled ? "true" : "false", yeoulStage,
 		   neighborNpc[1] ? neighborNpc[1]->Position().x : 0.0f, neighborNpc[1] ? neighborNpc[1]->Position().z : 0.0f);
 
+	Append(out, "\"dialog\":{\"open\":%s,\"speaker\":\"%s\",\"line\":%d,\"lines\":%d,\"queued\":%d,\"narration\":%d},",
+		   DialogOpen() ? "true" : "false", DialogOpen() ? dialogSpeaker.c_str() : "", (int)dialogIndex, (int)dialogLines.size(),
+		   (int)storyQueue.size(), (int)narration.size());
+
 	Append(out, "\"perf\":{\"fps\":%.1f,\"lowFps\":%.1f,\"worstMs\":%.1f,\"updateMs\":%.2f,\"renderMs\":%.2f,"
 				"\"gpuShadow\":%.2f,\"gpuScene\":%.2f,\"gpuPost\":%.2f,\"gpuUi\":%.2f,\"drawCalls\":%d,\"spikes\":%d},",
 		   perf.fps, perf.lowFps, perf.worstMs, perf.updateMs, perf.renderMs,
