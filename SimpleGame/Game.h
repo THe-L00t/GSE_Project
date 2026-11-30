@@ -132,6 +132,7 @@ enum Weather
 	WEATHER_RAIN,
 	WEATHER_SNOW,
 	WEATHER_WIND,     // a gale; in autumn it carries the leaves
+	WEATHER_SPORES,   // a spore wind, past Ginkgo Town (ContentDesign.md 6.7): the air thick with them
 	WEATHER_COUNT
 };
 
@@ -428,6 +429,13 @@ private:
 	bool WalkNpc(NpcActor& n, const Vec3& to, float dt);   // a step toward `to`, waiting for Hayul; true once there
 	Vec3 YeoulEdgeSpot() const;
 	Vec3 YeoulHomeSpot() const;
+	// The city's four places (ContentDesign.md 6.7)
+	void UpdateCityPlaces();                   // the memory each place holds, on first sight of it
+	void TellKeyFind(int itemType);            // what Hayul makes of what a place gave
+	int  NextHomeNeed() const;                 // the part of the home whose find is nearest still to fetch; -1 if none
+	void HomeGoalText(char* buf, size_t size) const;
+	void WifeFound();                          // the dream beside Dohyeon's wife has been seen
+	void LeaveNotebookPage();
 	void TalkToNeighbor(int who);
 	static const char* NeighborName(int who);
 
@@ -490,6 +498,7 @@ private:
 	void UpdateWeather(float dt);
 	void AdvanceDay();
 	void RollWeather();
+	int  RollNextWeather();
 	float WindAgainst(const Vec3& moveDir) const;   // [-1,1], positive when walking into the wind
 	void DrawWeatherHud();
 
@@ -534,6 +543,7 @@ private:
 	void DrawNarration();
 	const char* NarrationSpeaker() const;   // who says the line on screen now; empty when none
 	bool StoryCalm() const;   // nothing hostile close or closing in
+	void RecallAt(int index); // one of Hayul's memories of grandmother, said over play
 	bool MapOwned() const;    // found beside grandmother with her letter
 	void DrawMapPanel();      // M: her map spread out, notes beside the places they speak of
 	void DrawGrandmaMap(float x, float y, float w, float h, bool notes, int focus = -1);
@@ -662,6 +672,13 @@ private:
 	float yeoulTimer = 0.0f;
 	int   yeoulTip = 0;               // the next of her tips said on the way
 	float npcStuck = 0.0f;            // seconds a walking neighbour has made no headway
+	bool  placeSeen[PLACE_COUNT] = {};   // its memory has come back
+	bool  riceRecalled = false;       // "밥은 먹었냐", at the first radishes pulled at home
+	bool  yeoulGardenTold = false;    // she has said where the seed jar is
+	bool  yeoulGardenThanked = false; // and spoken of her parents once Hayul has been there
+	int   wifeStage = 0;              // Dohyeon's wife: 0 not asked, 1 asked, 2 his page left by her, 3 told him
+	bool  wifeDreamSeen = false;
+	int   f5Place = 0;                // (demo) the next of the city's places F5 goes to
 	bool  beatLook = false;           // the open beat has turned the view to beatLookAt
 	Vec3  beatLookAt;
 	float lookPan = 0.0f;             // [0,1] how far the view has gone to it
@@ -719,6 +736,7 @@ private:
 	int   season = SEASON_SPRING;
 	int   seasonDay = 0;          // whole days spent in the current season
 	int   weather = WEATHER_CLEAR;
+	int   forecast = -1;          // the weather the next roll brings, decided a roll ahead so Yeoul can tell it
 	float weatherTimer = 60.0f;   // game seconds until the next roll
 	float rainLevel = 0.0f;       // [0,1], each eases toward the current weather
 	float snowLevel = 0.0f;

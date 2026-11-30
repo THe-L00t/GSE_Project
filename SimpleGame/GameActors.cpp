@@ -320,6 +320,8 @@ ChunkActor::ChunkActor(const Chunk& chunk)
 		prop->SetScale(Vec3(p.scale, p.scale, p.scale));
 		prop->phase = p.pos.x * 0.37f + p.pos.z * 0.21f;
 		prop->moss = overgrown;
+		// A model of -1 only stands in the way: a wall that is part of a bigger model's look.
+		if (p.model < 0) prop->visible = false;
 
 		if (p.halfX > 0.0f)
 		{

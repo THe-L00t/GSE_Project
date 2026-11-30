@@ -70,6 +70,17 @@ inline Vec3 TownWallPos() { return Vec3(RoadCenter(kTownGateZ) + 8.6f, 0.0f, kTo
 const float kSanctuaryRadius = 30.0f;    // under the great tree the spores are all drawn in and the air is clear
 const int   kCityChunks = 7;             // how far the sleeping city spreads round the tree
 
+// The sleeping city's own places (ContentDesign.md 6.7), in the order of the parts of the home they each hold
+// what is needed for: the shelter, the well, the vegetable bed, the lantern.
+enum CityPlace
+{
+	PLACE_HARDWARE,       // the toolbox
+	PLACE_WATER_TOWER,    // the pulley and rope
+	PLACE_GARDEN,         // Yeoul's flower garden, where her parents sleep: the seed jar
+	PLACE_TEMPLE,         // the ember, only at night
+	PLACE_COUNT
+};
+
 struct StorySites
 {
 	int  rootX = 0;
@@ -82,6 +93,12 @@ struct StorySites
 	Vec3 ridge;       // the pylon
 	Vec3 parents;     // where the two lie side by side
 	Vec3 toTown;      // from the tree back toward Ginkgo Town, one unit long
+	int  placeX[PLACE_COUNT] = {};
+	int  placeZ[PLACE_COUNT] = {};
+	Vec3 place[PLACE_COUNT];   // each at the centre of its chunk
+	int  wifeX = 0;
+	int  wifeZ = 0;
+	Vec3 wife;        // where Dohyeon's wife lies, her yellow umbrella beside her
 };
 
 // The home the parents began under the tree, on the side the camera looks from: four things to build, and the

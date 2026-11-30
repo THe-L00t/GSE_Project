@@ -504,6 +504,11 @@ void Game::UpdateItems()
 			continue;
 		}
 
+		// The finds for the home wait until there is a home to take them to; the ember shows itself only at night.
+		bool forHome = item.type >= ITEM_TOOLBOX && item.type <= ITEM_EMBER;
+		if (item.type == ITEM_EMBER) item.visible = timeOfDay < 0.22f || timeOfDay > 0.78f;
+		if (forHome && (!rootReached || !item.visible)) continue;
+
 		if (deathTimer < 0.0f && DistXZ(player->Position(), item.Position()) < kPickupRange)
 		{
 			// A full bag leaves the find where it lies.
@@ -625,6 +630,13 @@ void Game::PickUp(ItemActor& item)
 		break;
 	case ITEM_RELIC:
 		FindRelic(item.relicId);
+		break;
+	case ITEM_TOOLBOX:
+	case ITEM_PULLEY:
+	case ITEM_SEED_JAR:
+	case ITEM_EMBER:
+		++inventory[item.type];
+		TellKeyFind(item.type);
 		break;
 	case ITEM_CANNED_FOOD:
 		// Only the first can is a journal entry; later ones are just food.

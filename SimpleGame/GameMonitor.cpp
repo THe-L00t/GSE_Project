@@ -58,7 +58,7 @@ std::string Game::MonitorJson() const
 		   playerChunkX, playerChunkZ, MenuOpen() ? "true" : "false");
 
 	static const char* kSeasonIds[SEASON_COUNT] = { "SPRING", "SUMMER", "AUTUMN", "WINTER" };
-	static const char* kWeatherIds[WEATHER_COUNT] = { "CLEAR", "RAIN", "SNOW", "WIND" };
+	static const char* kWeatherIds[WEATHER_COUNT] = { "CLEAR", "RAIN", "SNOW", "WIND", "SPORES" };
 	Append(out, "\"weather\":{\"season\":\"%s\",\"seasonDay\":%d,\"weather\":\"%s\",\"next\":%.0f,"
 				"\"rain\":%.2f,\"snow\":%.2f,\"wind\":%.2f,\"snowCover\":%.2f,\"wetness\":%.2f},",
 		   kSeasonIds[season], seasonDay + 1, kWeatherIds[weather], weatherTimer,
@@ -73,6 +73,12 @@ std::string Game::MonitorJson() const
 		   townWallRead ? "true" : "false", ridgeClimbed ? "true" : "false", cityEntered ? "true" : "false",
 		   parentsFound ? "true" : "false", rootReached ? "true" : "false", built, settled ? "true" : "false", yeoulStage,
 		   neighborNpc[1] ? neighborNpc[1]->Position().x : 0.0f, neighborNpc[1] ? neighborNpc[1]->Position().z : 0.0f);
+
+	Append(out, "\"places\":[");
+	for (int i = 0; i < PLACE_COUNT; ++i)
+		Append(out, "%s{\"pos\":[%.0f,%.0f],\"seen\":%s,\"key\":%d}", i ? "," : "", sites.place[i].x, sites.place[i].z,
+			   placeSeen[i] ? "true" : "false", inventory[ITEM_TOOLBOX + i]);
+	Append(out, "],\"wife\":{\"pos\":[%.0f,%.0f],\"stage\":%d},", sites.wife.x, sites.wife.z, wifeStage);
 
 	Append(out, "\"dialog\":{\"open\":%s,\"speaker\":\"%s\",\"line\":%d,\"lines\":%d,\"queued\":%d,\"narration\":%d},",
 		   DialogOpen() ? "true" : "false", DialogOpen() ? dialogSpeaker.c_str() : "", (int)dialogIndex, (int)dialogLines.size(),

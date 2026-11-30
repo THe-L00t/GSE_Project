@@ -28,6 +28,10 @@ namespace
 		{ "구운 고기",    MODEL_COOKED_MEAT, "석등 불에 구운 고기. F로 먹는다." },
 		{ "자재",         MODEL_PIPE_PICKUP, "쓸 만한 판자와 쇠붙이. 큰 나무 밑 집을 짓는 데 쓴다." },
 		{ "씨앗 봉투",    MODEL_LETTER,      "누군가 받아 둔 씨앗. 밭에 뿌릴 수 있다." },
+		{ "연장 상자",    MODEL_TOOLBOX,     "철물점의 연장 상자. 망치와 톱이 들었다. 쉼터를 고칠 수 있다." },
+		{ "도르래와 두레박줄", MODEL_PULLEY, "급수탑의 도르래와 줄. 메워진 우물을 다시 쓸 수 있다." },
+		{ "씨앗 단지",    MODEL_SEED_JAR,    "여울의 꽃밭에 있던 씨앗 단지. 텃밭을 일굴 수 있다." },
+		{ "꺼지지 않은 불씨", MODEL_EMBER,   "옛 절 석등에서 꺼지지 않은 불씨. 집 앞 석등에 불을 붙일 수 있다." },
 	};
 
 	// name, model, health, damage, speed, radius, aggro, attack range, windup, recover, lunge, xp, herb, water, relic, lore
@@ -139,7 +143,7 @@ float FoodValue(int itemType)
 
 bool TakesBagSlot(int itemType)
 {
-	return itemType != ITEM_RELIC && itemType != ITEM_RUSTY_PIPE;
+	return itemType != ITEM_RELIC && itemType != ITEM_RUSTY_PIPE && (itemType < ITEM_TOOLBOX || itemType > ITEM_EMBER);
 }
 
 const char* RelicName(int id)

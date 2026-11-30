@@ -140,6 +140,26 @@ namespace
 		  "(그 소리는 꼭, 아주 큰 숨소리 같았다.)" },
 	};
 
+	// The sleeping city's own sleepers (2026-11-30): what each was doing as the day of the flowering ended, at the
+	// four places in CityPlace order, then Dohyeon's wife.
+	const char* kPlaceDreams[PLACE_COUNT + 1][2] =
+	{
+		{ "(철물점 주인이 셔터를 반쯤 내린다. 오늘은 일찍 닫아야겠다고.)",
+		  "(셔터 틈으로 노란 가루가 들어온다. 그는 의자에 앉아 잠깐만 눈을 붙이기로 한다.)" },
+		{ "(관리인이 급수탑에 올라 물탱크 뚜껑을 닫는다. 가루가 물에 앉지 않게.)",
+		  "(내려오는 사다리에서 다리가 무거워진다. 마지막 칸에 앉아 숨을 고른다.)" },
+		{ "(배가 부른 젊은 엄마가 꽃에 물을 준다. 곧 태어날 아이의 이름을 불러 본다. 여울아.)",
+		  "(아빠가 어깨를 감싼다. 둘은 꽃 사이에 앉아, 조금만 쉬었다 가기로 한다.)" },
+		{ "(새벽 예불. 스님이 석등에 불을 넣는다. 산 아래 도시가 노랗게 흐리다.)",
+		  "(불은 꺼뜨리면 안 된다. 그는 석등 곁에 앉아 불을 지키다, 그대로 잠든다.)" },
+		{ "(노란 우산을 쓴 사람이 읍내 가는 버스를 기다린다. 남편이 데리러 온다고 했다.)",
+		  "(버스는 오지 않는다. 우산을 쥔 채, 조금만 더 기다리기로 한다.)" },
+	};
+	const char* kPlaceDreamers[PLACE_COUNT + 1] =
+	{
+		"꿈 조각 · 철물점 주인", "꿈 조각 · 급수탑 관리인", "꿈 조각 · 여울의 엄마 아빠", "꿈 조각 · 절의 스님", "꿈 조각 · 도현의 아내",
+	};
+
 	const char* kHerbWords[] = { "\"쓴 풀이 몸엔 낫다. 아플 땐 아끼지 말고 씹어라.\"" };
 	const char* kMeatWords[] = { "\"짐승한테 받은 건 불에 익혀 먹어라. 그게 예의다.\"" };
 	const char* kBerryWords[] = { "\"빨간 건 먹고, 허연 건 두어라. 숲이 알려 주는 대로.\"" };
@@ -166,11 +186,8 @@ void Game::UpdateStory(float dt)
 {
 	if (levelTimer > kRoadMemoDelay) MarkMemo(MEMO_ROAD);
 
-	while (nextRecall <= kLastRecall && stats.level >= nextRecall)
-	{
-		Narrate("하율", kRecalls[nextRecall - 4], 2);
-		++nextRecall;
-	}
+	// Hayul's memories of grandmother no longer come with levels: each waits at a place in the sleeping city
+	// (RecallAt, ContentDesign.md 6.7).
 
 	UpdateNarration(dt);
 
@@ -184,6 +201,11 @@ void Game::UpdateStory(float dt)
 	storyQueue.erase(storyQueue.begin());
 	OpenBeat(beat);
 	storyCalm = 0.0f;
+}
+
+void Game::RecallAt(int index)
+{
+	if (index >= 0 && index < kLastRecall - 3) Narrate("하율", kRecalls[index], 2);
 }
 
 void Game::OpenBeat(const StoryBeat& beat)
@@ -526,6 +548,25 @@ void Game::RestBySleeper()
 	if (state.sleeperRested.size() != chunk.sleepers.size()) state.sleeperRested.assign(chunk.sleepers.size(), false);
 	state.sleeperRested[restIndex] = true;
 	restIndex = -1;
+
+	// The city's places keep their own sleepers' dreams, outside the road's count.
+	const StorySites& s = routeMap.Sites();
+	int place = -1;
+	for (int i = 0; i < PLACE_COUNT; ++i)
+	{
+		if (restChunkX == s.placeX[i] && restChunkZ == s.placeZ[i]) place = i;
+	}
+	if (restChunkX == s.wifeX && restChunkZ == s.wifeZ) place = PLACE_COUNT;
+	if (place >= 0)
+	{
+		AddInsight(1, "꿈 조각을 얻었다.");
+		dialogSpeaker = kPlaceDreamers[place];
+		dialogLines.assign(kPlaceDreams[place], kPlaceDreams[place] + 2);
+		dialogIndex = 0;
+		dialogNext = -1;
+		if (place == PLACE_COUNT) WifeFound();
+		return;
+	}
 
 	if (roadDreams >= kRoadDreamCount)
 	{

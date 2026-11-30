@@ -534,6 +534,7 @@ void Game::GatherLights(const Vec3& view)
 	std::vector<ItemActor*> items = LiveItems();
 	for (size_t i = 0; i < items.size(); ++i)
 	{
+		if (!items[i]->visible) continue;
 		Vec3 pos = items[i]->WorldPosition() + Vec3(0.0f, 0.5f, 0.0f);
 		lights.push_back({ pos, Vec3(0.70f, 0.95f, 0.75f) * 0.6f, 2.5f, DistXZ(pos, view) });
 	}
