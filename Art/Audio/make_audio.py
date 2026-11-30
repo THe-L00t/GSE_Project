@@ -38,6 +38,7 @@ NO_MUSIC = "no melody, no other instruments"
 #   cut = (mode, variants, seconds[, highpass, lowpass])
 #   kind loop: cut = (seconds kept, crossfade[, highpass, lowpass])
 #   kind music: cut = (crossfade,), bpm in the prompt tuple's fifth place
+#   kind cue: played once under a film, cut = (seconds kept, fade in, fade out), bpm as music
 SPEC = {
 	# The sounds of the body, the creatures and the hands moved to make_sfx.py (Stable Audio 3) on 2026-11-30:
 	# ACE-Step played them as notes. Only the screen's own sounds, the beds and the music stay here.
@@ -75,6 +76,8 @@ SPEC = {
 	"bgm_ending":        ("music", "emotional orchestral ambient, piano and strings, lantern lights rising into a great tree, farewell and a new home, hopeful, tender", 120, 310, (5.0,), 64),
 	"bgm_memory":        ("music", "dreamy reversed piano and soft tape-warped pads, a faded memory, sepia, lo-fi ambient, nostalgic", 75, 311, (4.0,), 60),
 	"bgm_combat":        ("music", "tense ambient percussion, low taiko drums and pulsing strings, dark but dreamy, not aggressive, steady", 90, 312, (3.0,), 100),
+	# the opening cinema's cue (2026-12-01): one take, not looped, cut to the film's 15 s and a tail into the title
+	"bgm_opening":       ("cue", "cinematic ambient film score, misty dawn over a quiet Korean village by a drying pond, soft felt piano and distant gayageum over a warm low pad, a slow swell of low strings and unease, then shimmering celesta and glassy bells as glowing spores drift down, wonder and quiet sorrow, gentle", 24, 314, (16.5, 0.05, 2.8), 64),
 	"bgm_title":         ("music", "slow dreamy ambient overture, soft felt piano and distant gayageum over a warm misty pad, morning fog over a sleeping Korean village, glowing spores drifting, tender, hopeful, quiet", 90, 313, (4.0,), 62),
 }
 
@@ -297,6 +300,12 @@ def build(name, fresh):
 		hp, lp = (cut[2], cut[3]) if len(cut) > 2 else (None, None)
 		x = make_loop(band(load(raw, True), hp, lp), length, crossfade)
 		write_ogg(level(x, rms_db=-22.0), name, 3)
+		return 1
+	if kind == "cue":
+		# From the first sound, as long as the film, faded out under the title.
+		length, fade_in, fade_out = cut[:3]
+		x = trim_silence(load(raw, False), -50.0)[:int(length * SR)]
+		write_ogg(level(envelope(x, fade_in, fade_out), rms_db=-19.0), name, 5)
 		return 1
 	x = load(raw, False)
 	x = make_loop(x, len(trim_silence(x, -50.0)) / SR - 2.0 - cut[0] - 0.5, cut[0])
