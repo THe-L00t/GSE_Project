@@ -530,11 +530,21 @@ void Game::ActivateChunk(int cx, int cz)
 		f->bearing = b.bearing;
 	}
 
+	// In the sleeping city the creatures are as strong as Hayul has grown, a level either way and never below 5
+	// (2026-12-01): its places must be visited, so neither one who fought the whole road nor one who slipped past
+	// should find it a wall or a walk.
+	bool city = DistXZ(ChunkMap::ChunkCenter(cx, cz), routeMap.Sites().root) < (float)kCityChunks * kChunkSize;
 	for (size_t i = 0; i < chunk.spawns.size(); ++i)
 	{
 		if (state.respawnAt[i] > time) continue;
 		const ChunkSpawn& spawn = chunk.spawns[i];
-		EnemyActor* e = SpawnEnemy(spawn.enemyType, spawn.level, spawn.pos, cx, cz, (int)i);
+		int spawnLevel = spawn.level;
+		if (city)
+		{
+			spawnLevel = stats.level + (int)(i % 3) - 1;
+			if (spawnLevel < 5) spawnLevel = 5;
+		}
+		EnemyActor* e = SpawnEnemy(spawn.enemyType, spawnLevel, spawn.pos, cx, cz, (int)i);
 		e->swarm = spawn.swarm;
 		if (spawn.guardOf >= 0)
 		{

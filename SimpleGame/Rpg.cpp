@@ -76,7 +76,9 @@ const char* StatHint(int id)
 
 int XpToNextLevel(int level)
 {
-	return 10 + 15 * level;
+	// Steeper as it goes (2026-12-01): at 10 + 15 L the road's first hundred metres already gave level 8. The first
+	// level still comes with the three mites of the lesson (27), so the stat lesson follows them.
+	return 15 + 9 * level + 3 * level * level;
 }
 
 int GainXp(CharacterStats& stats, int amount)
@@ -180,5 +182,5 @@ float EnemyDamageAt(const EnemyInfo& info, int level)
 
 int EnemyXpAt(const EnemyInfo& info, int level)
 {
-	return (int)((float)info.xp * (1.0f + 0.30f * (float)(level - 1)) + 0.5f);
+	return (int)((float)info.xp * (1.0f + 0.15f * (float)(level - 1)) + 0.5f);
 }
