@@ -13,6 +13,22 @@
 
 ## 1. 요구사항 대응
 
+### v0.13 (2026-12-01) — 오프닝 시네마 「물안개가 걷히던 새벽」
+
+지시·답 원문은 `GameConcept.md` 2026-12-01. 장면 시안은 HTML 아티팩트로 먼저 보였다. "퀄리티를 위해서라면 무엇이든"에 따라 Claude 가 렌더·빌드·실행해 확인했다.
+
+| # | 요구사항 (원문 요약) | 구현 | 위치 |
+|---|---|---|---|
+| 1 | 포자가 덮치기 전~덮치는 장면, 블렌더 프레임 단위 15초 | 다섯 장면 일곱 숏, 360프레임 EEVEE 1920×816. 프레임마다 자세·카메라·포자·안개를 파이썬으로 정해 렌더 | `Art/cinema/opening.py` |
+| 2 | 에셋은 게임 것 그대로 | `Art/assets` 빌드 함수를 굽기 없이 불러 모델링 재질 그대로, 마을 좌표는 `GameVillage.cpp` 대로 | 같은 곳 `asset`·`place`·`build_village` |
+| 3 | 자세·동작은 현실처럼 한 프레임씩 | 리그(할머니·하율·잠든 이)에 키 자세를 짜고 부드럽게 이음, 머리·손은 몇 프레임 늦게 따라옴, 숨. 하율은 배낭을 집에 두고 나옴 | `pose_grandma`·`pose_hayul`·`layered` |
+| 4 | 대사는 자막 | 화면 아래 띠에 게임 글꼴로, 이름은 색으로 | `GameCinema.cpp` |
+| 5 | 분위기에 맞는 BGM | `bgm_opening` (ACE-Step, 한 번만, 그림과 함께 시작) | `Art/Audio/make_audio.py` 「cue」, `Audio.cpp` |
+| 6 | 타이틀 앞에서 재생 | JPEG 프레임을 별도 스레드가 미리 풀고 시계에 맞춰 올림. 아무 키·클릭으로 건너뜀, 끝나면 타이틀 아침으로 녹아듦 | `Cinema.cpp`, `GameCinema.cpp`, `Shaders/Movie.fs` |
+| 7 | 연출과 강조 효과 | 빛 번짐, 새벽 보라→포자 청록 색 보정, 비네트, 필름 그레인, 검정에서 열기, 포자가 닿는 세 순간 빛이 부풂, 끝에 포자 안개 | `Art/cinema/post.py` |
+
+다시 만들기: `blender -b --factory-startup --python Art/cinema/opening.py` (프레임 `Art/cinema/frames`, 약 25분) → `python Art/Audio/make_audio.py bgm_opening` → `python Art/cinema/post.py` (게임 프레임 `SimpleGame/Assets/Cinema`, 확인용 `Art/cinema/opening.mp4`).
+
 ### v0.12 (2026-11-30) — 후반 개편 「잠든 도시의 네 장소」
 
 지시·답 원문은 `GameConcept.md` 2026-11-30, 설계는 `ContentDesign.md` 6.7. 이 판은 단계마다 Claude 가 빌드(Release|x64)하고 실행해 확인했다(사용자 허락, 개편 동안만).
