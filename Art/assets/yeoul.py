@@ -169,7 +169,7 @@ def build():
 
 	res["armature"] = arm
 	res["clips"] = animations(arm)
-	res["preview_frames"] = [("idle", 0), ("idle", 50), ("idle", 72), ("talk", 10), ("talk", 30), ("talk", 42)]
+	res["preview_frames"] = [("idle", 0), ("talk", 10), ("talk", 30), ("walk", 0), ("walk", 6), ("walk", 12)]
 	res["preview_views"] = (45.0,)
 	res["preview_height"] = 1.6
 	return res
@@ -216,4 +216,24 @@ def animations(arm):
 	talk_a = talk(0, 0, 0)
 	clips.append(rig.clip(arm, "talk", [(0, talk_a, still), (10, talk(6, 1, 0.5), still), (20, talk(-2, 1, 0.0), still),
 										(30, talk(7, 2, -0.6), still), (42, talk(0, 3, 0.4), still), (54, talk_a, still)]))
+
+	# Walk (2026-11-30, leading Hayul through the city): a child's quick light step, 24 frames for two strides at
+	# about 2.6 m/s, the free arm swinging and the basket still hanging level.
+	# Only the legs and body swap sides each stride; the basket arm (left) stays where it is.
+	contact = {"thigh_L": (-28, 0, 0), "shin_L": (8, 0, 0), "foot_L": (-6, 0, 0),
+			   "thigh_R": (20, 0, 0), "shin_R": (30, 0, 0), "foot_R": (12, 0, 0),
+			   "spine": (4, 0, 4), "chest": (1, 0, -6), "head": (-3, 0, 3)}
+	passing = {"thigh_L": (-4, 0, 0), "shin_L": (10, 0, 0),
+			   "thigh_R": (-18, 0, 0), "shin_R": (60, 0, 0), "foot_R": (8, 0, 0), "spine": (5, 0, 0)}
+
+	def step(body, swing, root):
+		pose = dict(body)
+		pose["upperarm_R"] = (swing, 4, 0)
+		pose["forearm_R"] = (-20 - abs(swing) * 0.3, 0, 0)
+		pose["upperarm_L"] = (4, 0, 0)
+		return basket_level(pose, root)
+	down, up = (0, 0, -0.02), (0, 0, 0.02)
+	clips.append(rig.clip(arm, "walk", [(0, step(contact, -22, down), down), (6, step(passing, 0, up), up),
+										(12, step(rig.mirror(contact), 22, down), down), (18, step(rig.mirror(passing), 0, up), up),
+										(24, step(contact, -22, down), down)]))
 	return clips
