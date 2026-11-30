@@ -226,6 +226,7 @@
     <ClCompile Include="GameRoute.cpp" />
     <ClCompile Include="GameSurvival.cpp" />
     <ClCompile Include="GameTitle.cpp" />
+    <ClCompile Include="GameSave.cpp" />
     <ClCompile Include="GameVillage.cpp" />
     <ClCompile Include="GameStory.cpp" />
     <ClCompile Include="GameFx.cpp" />

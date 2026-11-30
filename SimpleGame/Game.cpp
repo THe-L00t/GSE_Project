@@ -219,9 +219,21 @@ void Game::OnKeyDown(unsigned char key)
 		return;
 	}
 
+	if (slotOpen)
+	{
+		HandleSlotKey(key);
+		return;
+	}
+
 	if (onTitle)
 	{
 		HandleTitleKey(key);
+		return;
+	}
+
+	if (pauseOpen)
+	{
+		HandlePauseKey(key);
 		return;
 	}
 
@@ -241,7 +253,7 @@ void Game::OnKeyDown(unsigned char key)
 
 	if (key == 27) // ESC
 	{
-		quit = true;
+		OpenPauseMenu();
 		return;
 	}
 
@@ -320,7 +332,7 @@ void Game::OnKeyDown(unsigned char key)
 
 void Game::OnMouseDown()
 {
-	if (!statPanelOpen && level == LEVEL_ROUTE && !DialogOpen()) Attack();
+	if (!statPanelOpen && !pauseOpen && !slotOpen && level == LEVEL_ROUTE && !DialogOpen()) Attack();
 }
 
 void Game::ZoomBy(float steps)
@@ -331,7 +343,7 @@ void Game::ZoomBy(float steps)
 
 void Game::SkipToRoute()
 {
-	if (level == LEVEL_ROUTE) return;
+	if (level == LEVEL_ROUTE || pauseOpen || slotOpen) return;
 	onTitle = false;
 
 	// Skipping the tutorial still sends you off with what the village would have given.
@@ -446,6 +458,8 @@ void Game::Render()
 	else
 		DrawRouteHud();
 
+	DrawPauseMenu();
+	DrawSlotPanel();
 	DrawFpsOverlay();
 	DrawOptionsPanel();
 	renderer->EndUI();

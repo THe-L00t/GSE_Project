@@ -16,12 +16,13 @@ namespace
 	enum TitleItem
 	{
 		TITLE_START,
+		TITLE_CONTINUE,
 		TITLE_OPTIONS,
 		TITLE_QUIT,
 		TITLE_ITEM_COUNT
 	};
 
-	const char* kTitleItems[TITLE_ITEM_COUNT] = { "시작", "설정", "종료" };
+	const char* kTitleItems[TITLE_ITEM_COUNT] = { "시작", "이어하기", "설정", "종료" };
 
 	// The view drifts over the village while the title shows, from the pond's mist toward grandmother's yard and
 	// back, slow enough to read as a held breath.
@@ -81,6 +82,10 @@ void Game::HandleTitleKey(unsigned char key)
 			titleLeave = 0.0f;
 			audio.Play(SND_UI_CONFIRM);
 		}
+		else if (titleCursor == TITLE_CONTINUE)
+		{
+			OpenSlots(false);
+		}
 		else if (titleCursor == TITLE_OPTIONS)
 		{
 			ToggleOptions();
@@ -104,8 +109,8 @@ float Game::TitleMist() const
 
 void Game::DrawTitleScreen()
 {
-	// The options panel stands where the title would.
-	if (optionsOpen) return;
+	// The options panel and the slot list stand where the title would.
+	if (optionsOpen || slotOpen) return;
 
 	const int w = renderer->GetWidth();
 	const int h = renderer->GetHeight();

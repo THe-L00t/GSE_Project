@@ -231,6 +231,17 @@ struct SoundWatch
 	float  shiver = 4.0f;
 };
 
+// What a save slot holds, read for the slot list without loading it.
+struct SaveSlotInfo
+{
+	bool  used = false;
+	int   level = 1;
+	int   guide = 0;
+	int   season = 0;
+	float playTime = 0.0f;   // seconds
+	char  savedAt[20] = "";
+};
+
 // What has happened to a generated chunk's creatures and finds since it was first visited.
 struct ChunkState
 {
@@ -319,8 +330,19 @@ private:
 	void ObjectiveText(char* buf, size_t size) const;
 	void VillageHelp(char* buf, size_t size) const;
 
-	// GameRoute.cpp: Route 32, grown chunk by chunk from the world seed
-	void StartRoute();
+	// GameSave.cpp: the ESC menu over play, and the five save slots it and the title open
+	void OpenPauseMenu();
+	void HandlePauseKey(unsigned char key);
+	void DrawPauseMenu();
+	void OpenSlots(bool saving);
+	void HandleSlotKey(unsigned char key);
+	void DrawSlotPanel();
+	void ReadSlotInfo();
+	bool CanSave(const char** why) const;
+	bool SaveToSlot(int slot);
+	bool LoadFromSlot(int slot);
+	// GameRoute.cpp: Route 32, grown chunk by chunk from the world seed; 0 picks a new seed
+	void StartRoute(uint64_t seed = 0);
 	void UpdateRoute(float dt, const bool* keys);
 	void SetGuide(int next);
 	void UpdateGuide();
@@ -364,6 +386,7 @@ private:
 	int  HaveForHome(int type) const { return inventory[type] + store[type]; }
 	void SpendForHome(int type, int count);
 	bool HomeComplete() const;
+	void PlaceHomeSafePoint();                 // the long sleep ends at home once the tree is reached
 	void QueueBeat(StoryBeat beat);            // opens now, or as soon as the dialog on screen closes
 	void PlaceNeighbors();                     // Dohyeon and Yeoul, who came to the tree before Hayul
 	void TalkToNeighbor(int who);
@@ -708,6 +731,17 @@ private:
 	float titleTime = 0.0f;       // seconds the title has shown; a key during the reveal skips to the menu
 	float titleLeave = -1.0f;     // >= 0 while the title gives way to play
 	int   titleCursor = 0;
+
+	static const int kSaveSlots = 5;
+	bool  pauseOpen = false;      // the ESC menu over play
+	int   pauseCursor = 0;
+	std::string pauseNote;        // why the chosen row cannot be done now
+	bool  slotOpen = false;       // the slot list, to save into or load from
+	bool  slotSaving = false;
+	int   slotCursor = 0;
+	bool  slotConfirm = false;    // the chosen slot waits for a second E: overwrite, or leave this play
+	std::string slotNote;
+	SaveSlotInfo slotInfo[kSaveSlots];
 
 	// Where this frame's HUD columns end, so each piece goes under the last one instead of on top of it.
 	float hudLeftBottom = 0.0f;

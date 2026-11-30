@@ -313,6 +313,12 @@ void Game::RefreshHomeLooks()
 	}
 }
 
+void Game::PlaceHomeSafePoint()
+{
+	// From now on the long sleep ends at home.
+	safePoint->SetPosition(HomeSpotFront(HOME_SHELTER) + kFront * 0.8f);
+}
+
 void Game::UpdateHome(float dt)
 {
 	const StorySites& s = routeMap.Sites();
@@ -377,8 +383,7 @@ void Game::UpdateHome(float dt)
 			home.follows = true;
 			storyQueue.push_back(home);
 
-			// From now on the long sleep ends at home.
-			safePoint->SetPosition(HomeSpotFront(HOME_SHELTER) + kFront * 0.8f);
+			PlaceHomeSafePoint();
 			AddInsight(2, "큰 나무는 포자를 들이쉰다. 그 그늘 아래는 맑다.");
 		}
 

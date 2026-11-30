@@ -29,7 +29,7 @@ namespace
 	const float kBushShare[SEASON_COUNT] = { 0.6f, 1.0f, 0.9f, 0.15f };
 }
 
-void Game::StartRoute()
+void Game::StartRoute(uint64_t seed)
 {
 	level = LEVEL_ROUTE;
 	levelTimer = 0.0f;
@@ -109,7 +109,7 @@ void Game::StartRoute()
 		badge->landmark = true;
 	}
 
-	uint64_t seed = kRouteSeed != 0 ? kRouteSeed : MixSeed((uint64_t)std::time(nullptr));
+	if (seed == 0) seed = kRouteSeed != 0 ? kRouteSeed : MixSeed((uint64_t)std::time(nullptr));
 	routeMap.Reset(seed);
 
 	// Past the town, on the same map: the story's far places, and the home waiting under the great tree.

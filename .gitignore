@@ -20,6 +20,7 @@ SimpleGame/Dependencies/fmod/inc/
 SimpleGame/Dependencies/fmod/lib/*/*.lib
 
 Options.txt
+SimpleGame/Saves/
 
 # Blender sources are rebuilt from Art/assets scripts; only what the game reads is committed.
 Art/blend/

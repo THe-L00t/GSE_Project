@@ -26,7 +26,7 @@ namespace
 
 bool Game::MenuOpen() const
 {
-	return statPanelOpen || bagOpen || journalOpen || packOpen || optionsOpen || mapOpen;
+	return statPanelOpen || bagOpen || journalOpen || packOpen || optionsOpen || mapOpen || pauseOpen || slotOpen;
 }
 
 void Game::UpdateSurvival(float dt)

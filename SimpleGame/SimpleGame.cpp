@@ -350,7 +350,7 @@ int main(int argc, char **argv)
 	std::cout << " F3            : toggle state monitor (browser)\n";
 	std::cout << " F4            : graphics options\n";
 	std::cout << " wheel drag    : zoom toward the player\n";
-	std::cout << " ESC           : quit\n\n";
+	std::cout << " ESC           : menu (save, load, options, quit)\n\n";
 
 	glfwSetFramebufferSizeCallback(g_Window, Reshape);
 	glfwSetKeyCallback(g_Window, KeyCallback);
