@@ -19,6 +19,8 @@ namespace
 	const float kHerbHeal = 0.4f;        // fraction of max health
 	const float kLoreRange = 9.0f;
 	const float kGuardRange = 3.5f;      // how close to a sleeper wakes the boar beside them
+	const float kLeashRange = 22.0f;     // a chase gives up this far from home
+	const float kLeashReturn = 16.0f;    // and a creature walking home takes notice again only this close to it
 
 	// Seconds the world freezes on a landed blow. Time-based: one frame at a high frame rate is too short to see.
 	const float kHitStop = 0.05f;
@@ -28,6 +30,10 @@ namespace
 	const Vec3 kHurtColor(1.0f, 0.45f, 0.40f);
 	const Vec3 kHealColor(0.55f, 0.95f, 0.55f);
 	const Vec3 kHitColor(1.0f, 0.92f, 0.70f);
+
+	const int kHurtSound[ENEMY_TYPE_COUNT] = { SND_MITE_HURT, SND_HUSK_HURT, SND_BOAR_HURT };
+	const int kAlertSound[ENEMY_TYPE_COUNT] = { SND_MITE_ALERT, SND_HUSK_ALERT, SND_BOAR_ALERT };
+	const int kAttackSound[ENEMY_TYPE_COUNT] = { SND_MITE_ATTACK, SND_HUSK_ATTACK, SND_BOAR_ATTACK };
 
 	Vec3 FlatDirection(const Vec3& v)
 	{
@@ -69,6 +75,7 @@ void Game::Attack()
 
 	player->attackTimer = AttackCooldown(stats);
 	player->swingTimer = kSwingTime;
+	audio.Play(player->weapon ? SND_SWING : SND_SWING_HAND);
 
 	Vec3 playerPos = player->Position();
 	Vec3 facing(sinf(player->Yaw()), 0.0f, cosf(player->Yaw()));
@@ -118,7 +125,13 @@ void Game::DamageEnemy(EnemyActor& e, float amount, const Vec3& push)
 		e.state = ENEMY_CHASE;
 	}
 
-	if (e.health <= 0.0f) KillEnemy(e);
+	if (e.health <= 0.0f)
+	{
+		KillEnemy(e);
+		return;
+	}
+	audio.PlayAt(SND_HIT, e.Position());
+	audio.PlayAt(kHurtSound[e.type], e.Position(), 0.8f);
 }
 
 void Game::KillEnemy(EnemyActor& e)
@@ -129,6 +142,8 @@ void Game::KillEnemy(EnemyActor& e)
 	e.stateTimer = kDyingTime;
 	++kills[e.type];
 	hitStop = Maxf(hitStop, kKillStop);
+	audio.PlayAt(SND_HIT_FINAL, e.Position());
+	audio.PlayAt(SND_RELEASE, e.Position(), e.type == ENEMY_MOSS_BOAR ? 1.0f : 0.8f, e.type == ENEMY_MOSS_BOAR ? 0.85f : 1.0f);
 
 	// What the creature was holding is let go as light. Its own generator keeps the drop rolls unchanged.
 	int motes = e.type == ENEMY_MOSS_BOAR ? 16 : 9;
@@ -182,6 +197,10 @@ void Game::KillEnemy(EnemyActor& e)
 	bool relic = combatRng.Chance(info.relicChance * find);
 	if (relic) DropItem(ITEM_RELIC, e.Position() + Vec3(0.0f, 0.0f, -0.4f), 0, 0, -1);
 
+	// Past the town what they held is worth keeping for a home: boards, wire, a sheet of tin.
+	if (townReached && combatRng.Chance((e.type == ENEMY_HUSK ? 0.35f : 0.15f) * find))
+		DropItem(ITEM_SCRAP, e.Position() + Vec3(0.4f, 0.0f, -0.3f), 0, 0, -1);
+
 	// Striking one down does not kill anything: it lets go of what the spores were holding.
 	AddPopup(e.Position() + Vec3(0.0f, 1.6f + info.radius, 0.0f), "풀려났다", kXpColor);
 	if (messageTimer <= 0.5f)
@@ -209,6 +228,7 @@ void Game::DamagePlayer(float amount, const Vec3& push)
 	player->SetPosition(player->Position() + FlatDirection(push) * 0.6f);
 	shake = 1.0f;
 	hurtFlash = 1.0f;
+	audio.Play(SND_PLAYER_HURT);
 
 	char text[16];
 	sprintf_s(text, sizeof(text), "-%d", (int)(amount + 0.5f));
@@ -223,6 +243,7 @@ void Game::FallAsleep(const char* reason)
 	deathTimer = 0.0f;
 	player->swingTimer = 0.0f;
 	ShowMessage(reason, kSleepDuration + 1.0f);
+	audio.Play(SND_SLEEP);
 }
 
 void Game::WakeAtSafePoint()
@@ -235,6 +256,7 @@ void Game::WakeAtSafePoint()
 	player->rollTimer = 0.0f;
 	player->rollAngle = 0.0f;
 	player->hurtTimer = 1.5f;
+	audio.Play(SND_WAKE);
 
 	std::vector<EnemyActor*> enemies = LiveEnemies();
 	for (size_t i = 0; i < enemies.size(); ++i)
@@ -244,11 +266,17 @@ void Game::WakeAtSafePoint()
 		enemies[i]->stateTimer = 0.0f;
 	}
 
-	ShowMessage("석등 곁에서 눈을 뜬다. 잃은 것은 시간뿐이다.", 4.0f);
+	// Where the long sleep ends moves on with the story.
+	if (rootReached) ShowMessage("큰 나무 그늘, 집 앞에서 눈을 뜬다. 잃은 것은 시간뿐이다.", 4.0f);
+	else if (ridgeClimbed) ShowMessage("송전탑 밑에서 눈을 뜬다. 잃은 것은 시간뿐이다.", 4.0f);
+	else if (townWallRead) ShowMessage("학교 담벼락 밑에서 눈을 뜬다. 잃은 것은 시간뿐이다.", 4.0f);
+	else ShowMessage("석등 곁에서 눈을 뜬다. 잃은 것은 시간뿐이다.", 4.0f);
 }
 
 void Game::UpdateEnemies(float dt)
 {
+	sheltered = (lantern && NearLantern(player->Position(), lantern->zoneRadius)) || InSanctuary(player->Position());
+
 	std::vector<EnemyActor*> enemies = LiveEnemies();
 	for (size_t i = 0; i < enemies.size(); ++i)
 		UpdateEnemy(*enemies[i], dt);
@@ -264,16 +292,22 @@ void Game::UpdateEnemies(float dt)
 		ShowMessage(GetEnemyInfo(e.type).lore, 5.5f);
 	}
 
-	// Keep creatures from stacking into one another.
+	// Keep creatures from stacking into one another, then out of whatever that shoved them into: otherwise two
+	// against a wall push each other in and are pushed back out every frame, shaking on the spot.
 	for (size_t i = 0; i < enemies.size(); ++i)
 	{
+		if (!enemies[i]->alive) continue;
+		Vec3 pos = enemies[i]->Position();
+		Vec3 before = pos;
 		for (size_t j = i + 1; j < enemies.size(); ++j)
 		{
-			if (!enemies[i]->alive || !enemies[j]->alive) continue;
-			Vec3 pos = enemies[i]->Position();
+			if (!enemies[j]->alive) continue;
 			PushOutOfCircle(pos, enemies[i]->collider.radius, enemies[j]->Position(), enemies[j]->collider.radius);
-			enemies[i]->SetPosition(pos);
 		}
+		if (DistXZ(pos, before) < 1e-5f) continue;
+		ResolveRouteCollisions(pos, enemies[i]->collider.radius);
+		KeepOutOfLight(pos, enemies[i]->collider.radius);
+		enemies[i]->SetPosition(pos);
 	}
 
 	for (size_t i = 0; i < enemies.size(); ++i)
@@ -322,19 +356,26 @@ void Game::UpdateEnemy(EnemyActor& e, float dt)
 				e.moveTarget = e.home + Vec3(combatRng.Range(-4.0f, 4.0f), 0.0f, combatRng.Range(-4.0f, 4.0f));
 				e.stateTimer = combatRng.Range(2.0f, 4.5f);
 			}
-			MoveToward(pos, yaw, e.moveTarget, speed * 0.35f, dt);
+			// Far from home it walks back with purpose rather than strolling.
+			float pace = DistXZ(pos, e.home) > kLeashReturn ? 0.7f : 0.35f;
+			MoveToward(pos, yaw, e.moveTarget, speed * pace, dt);
 		}
-		if (playerAwake && (dist < info.aggroRange || (e.guarding && DistXZ(player->Position(), e.guardPos) < kGuardRange)))
+		// One that gave up a chase at the edge of its ground does not turn round at once: started again at the
+		// same edge, it would flip between chasing and going home every frame and shake on the spot.
+		if (playerAwake && !sheltered && DistXZ(pos, e.home) < kLeashReturn &&
+			(dist < info.aggroRange || (e.guarding && DistXZ(player->Position(), e.guardPos) < kGuardRange)))
 		{
 			e.state = ENEMY_CHASE;
 			e.provoked = true;
+			audio.PlayAt(kAlertSound[e.type], pos);
 			if (e.guarding) ShowMessage("잠든 이 곁의 멧돼지가 깨어난다! 지키던 잠에 다가온 것을 쫓아낸다.", 3.5f);
 		}
 		break;
 
 	case ENEMY_CHASE:
 		// A provoked creature chases well past its notice range; the boar is only ever provoked.
-		if (!playerAwake || dist > Maxf(info.aggroRange * 1.8f, e.provoked ? 16.0f : 0.0f) || DistXZ(pos, e.home) > 22.0f)
+		// None follows into a lantern's light.
+		if (!playerAwake || sheltered || dist > Maxf(info.aggroRange * 1.8f, e.provoked ? 16.0f : 0.0f) || DistXZ(pos, e.home) > kLeashRange)
 		{
 			e.provoked = false;
 			e.state = ENEMY_IDLE;
@@ -346,6 +387,8 @@ void Game::UpdateEnemy(EnemyActor& e, float dt)
 			e.state = ENEMY_WINDUP;
 			e.stateTimer = info.windup;
 			e.strikeDir = toPlayerDir;
+			// The boar snorts as it lowers its head: the cue, with the red glow, to roll aside.
+			if (e.type == ENEMY_MOSS_BOAR) audio.PlayAt(SND_BOAR_ALERT, pos, 0.9f, 1.15f);
 		}
 		else
 		{
@@ -363,6 +406,7 @@ void Game::UpdateEnemy(EnemyActor& e, float dt)
 			e.state = ENEMY_STRIKE;
 			e.stateTimer = info.lunge > 0.0f ? 0.4f : 0.15f;
 			e.strikeHit = false;
+			audio.PlayAt(kAttackSound[e.type], pos);
 		}
 		break;
 
@@ -402,13 +446,47 @@ void Game::UpdateEnemy(EnemyActor& e, float dt)
 	if (e.state != ENEMY_STRIKE && playerAwake)
 		PushOutOfCircle(pos, e.collider.radius, player->Position(), player->collider.radius);
 
+	KeepOutOfLight(pos, e.collider.radius);
+
 	e.SetPosition(pos);
 	e.SetYaw(yaw);
+}
+
+void Game::KeepOutOfLight(Vec3& pos, float radius) const
+{
+	// The lantern's light itself keeps creatures out.
+	Vec3 lanternAt;
+	if (lantern && NearLantern(pos, lantern->zoneRadius + radius, &lanternAt))
+		PushOutOfCircle(pos, radius, lanternAt, lantern->zoneRadius);
+
+	// So does the clear air under the great tree.
+	if (level == LEVEL_ROUTE && DistXZ(pos, routeMap.Sites().root) < kSanctuaryRadius + radius)
+		PushOutOfCircle(pos, radius, routeMap.Sites().root, kSanctuaryRadius);
 }
 
 void Game::UpdateItems()
 {
 	std::vector<ItemActor*> items = LiveItems();
+
+	// A relic lying about shows which entry it will fill: each one not yet found, and no two alike while there is a choice.
+	for (size_t i = 0; i < items.size(); ++i)
+	{
+		ItemActor& item = *items[i];
+		if (item.type != ITEM_RELIC || item.relicId >= 0) continue;
+
+		bool shown[kRelicCount] = {};
+		for (size_t j = 0; j < items.size(); ++j)
+		{
+			if (items[j]->type == ITEM_RELIC && items[j]->relicId >= 0) shown[items[j]->relicId] = true;
+		}
+		for (int r = RELIC_WATCH; r <= RELIC_PHONE && item.relicId < 0; ++r)
+		{
+			// The watch and the phone wait beside the two who carried them.
+			if (r == RELIC_WATCH || r == RELIC_PHONE) continue;
+			if (!relicFound[r] && !shown[r]) item.relicId = r;
+		}
+	}
+
 	for (size_t i = 0; i < items.size(); ++i)
 	{
 		ItemActor& item = *items[i];
@@ -451,18 +529,6 @@ void Game::UpdateCombatTimers(float dt)
 
 	popups.erase(std::remove_if(popups.begin(), popups.end(),
 		[](const Popup& p) { return p.timer <= 0.0f; }), popups.end());
-
-	for (size_t i = 0; i < wisps.size(); ++i)
-	{
-		Wisp& w = wisps[i];
-		w.life -= dt;
-		w.vel = w.vel * (1.0f - 0.9f * dt);
-		w.pos = w.pos + w.vel * dt;
-		w.pos.x += sinf(time * 2.3f + (float)i * 1.7f) * 0.35f * dt;
-	}
-
-	wisps.erase(std::remove_if(wisps.begin(), wisps.end(),
-		[](const Wisp& w) { return w.life <= 0.0f; }), wisps.end());
 }
 
 void Game::DrawWisps()
@@ -471,11 +537,13 @@ void Game::DrawWisps()
 	{
 		const Wisp& w = wisps[i];
 		float k = Saturatef(w.life / w.maxLife);
-		float s = 1.3f * k;
+		// One being drawn in keeps its size until it is taken.
+		float s = w.size * (w.seek > 0.0f ? 0.6f + 0.4f * k : k);
 
 		DrawParams params;
-		params.emissive = 0.6f + 1.4f * k;
-		renderer->DrawModel(MODEL_WISP, w.pos, 0.0f, Vec3(s, s, s), params);
+		params.tint = w.tint;
+		params.emissive = (0.6f + 1.4f * k) * w.glow;
+		renderer->DrawModel(w.plain ? MODEL_MOTE : MODEL_WISP, w.pos, 0.0f, Vec3(s, s, s), params);
 	}
 }
 
@@ -511,8 +579,31 @@ ItemActor* Game::DropItem(int type, const Vec3& pos, int chunkX, int chunkZ, int
 void Game::PickUp(ItemActor& item)
 {
 	const ItemInfo& info = GetItemInfo(item.type);
-	if (item.type != ITEM_RELIC) ShowMessage(info.pickupText, 3.5f);
+	if (item.type != ITEM_RELIC)
+	{
+		ShowMessage(info.pickupText, 3.5f);
+		audio.Play(SND_PICKUP);
+	}
 	++pickups[item.type];
+	PlayPlayerAction("pickup");
+
+	// What is taken comes apart into light that gathers into whoever took it; a relic in a warm burst.
+	bool relic = item.type == ITEM_RELIC;
+	for (int i = 0, n = relic ? 16 : 5; i < n; ++i)
+	{
+		float a = fxRng.Range(0.0f, 2.0f * kPi);
+		Wisp w;
+		w.pos = item.Position() + Vec3(0.0f, 0.4f, 0.0f);
+		w.vel = Vec3(cosf(a) * 2.2f, fxRng.Range(1.0f, 2.6f), sinf(a) * 2.2f);
+		w.maxLife = w.life = 1.6f;
+		w.tint = relic ? Vec3(1.00f, 0.90f, 0.62f) : Vec3(0.75f, 1.00f, 0.85f);
+		w.size = 0.7f;
+		w.glow = 1.6f;
+		w.seek = 1.0f;
+		w.sway = 0.0f;
+		w.plain = true;
+		wisps.push_back(w);
+	}
 
 	if (item.spawnIndex >= 0)
 	{
@@ -536,6 +627,7 @@ void Game::PickUp(ItemActor& item)
 		break;
 	default:
 		++inventory[item.type];
+		NoteFirstFind(item.type);
 		break;
 	}
 }
@@ -565,6 +657,7 @@ void Game::UseHerb()
 	++herbsUsed;
 	float heal = Minf(maxHealth * kHerbHeal, maxHealth - health);
 	health += heal;
+	audio.Play(SND_HERB);
 
 	char text[16];
 	sprintf_s(text, sizeof(text), "+%d", (int)(heal + 0.5f));
@@ -583,7 +676,22 @@ void Game::GrantXp(int amount)
 	if (gained <= 0) return;
 
 	health = MaxHealth(stats);
-	levelUpTimer = 3.0f;
+	levelUpTimer = kLevelUpTime;
+	audio.Play(SND_LEVEL_UP);
+
+	// Spore light wells up around the player and rises away.
+	Vec3 feet = player->Position();
+	for (int i = 0; i < 22; ++i)
+	{
+		float a = fxRng.Range(0.0f, 2.0f * kPi);
+		float r = fxRng.Range(0.3f, 1.1f);
+		Wisp w;
+		w.pos = feet + Vec3(cosf(a) * r, fxRng.Range(0.05f, 0.4f), sinf(a) * r);
+		w.vel = Vec3(cosf(a) * 0.3f, fxRng.Range(1.4f, 2.8f), sinf(a) * 0.3f);
+		w.maxLife = fxRng.Range(1.3f, 2.1f);
+		w.life = w.maxLife;
+		wisps.push_back(w);
+	}
 
 	char buf[256];
 	sprintf_s(buf, sizeof(buf), "레벨 업! 레벨 %d이 되었다. C를 눌러 능력치 %d점을 분배하라.",
@@ -620,6 +728,7 @@ void Game::HandleStatPanelKey(unsigned char key)
 {
 	int pendingTotal = 0;
 	for (int i = 0; i < STAT_COUNT; ++i) pendingTotal += pendingPoints[i];
+	if (key == 'w' || key == 's' || key == 'a' || key == 'd') audio.Play(SND_UI_MOVE);
 
 	switch (key)
 	{
@@ -668,6 +777,7 @@ void Game::ConfirmStats()
 	health += MaxHealth(stats) - oldMax;
 	++statConfirmations;
 	statPanelOpen = false;
+	audio.Play(SND_UI_CONFIRM);
 
 	char buf[256];
 	sprintf_s(buf, sizeof(buf), "능력치를 분배했다. 남은 점수 %d점.", stats.unspentPoints);
@@ -710,33 +820,41 @@ void Game::DrawCombatHud()
 	int need = XpToNextLevel(stats.level);
 	char buf[128];
 
-	renderer->DrawRectPx(18.0f, 88.0f, 330.0f, 100.0f, kHudPanel, 0.38f);
-
-	sprintf_s(buf, sizeof(buf), "Lv %d", stats.level);
-	renderer->DrawTexts(32, 120, buf, kHudAccent, true);
-
-	sprintf_s(buf, sizeof(buf), "체력  %d / %d", (int)(health + 0.5f), (int)(maxHealth + 0.5f));
-	renderer->DrawTexts(104, 108, buf, kHudInk, false);
-	renderer->DrawBarPx(104.0f, 114.0f, 228.0f, 10.0f, health / maxHealth,
-						Vec3(0.75f, 0.28f, 0.25f), Vec3(0.45f, 0.85f, 0.55f));
-
-	sprintf_s(buf, sizeof(buf), "경험치  %d / %d", stats.xp, need);
-	renderer->DrawTexts(104, 142, buf, kHudDim, false);
-	renderer->DrawBarPx(104.0f, 148.0f, 228.0f, 8.0f, (float)stats.xp / (float)need,
-						Vec3(0.40f, 0.55f, 0.75f), Vec3(0.60f, 0.85f, 0.95f));
-
-	int meals = inventory[ITEM_BERRIES] + inventory[ITEM_VEGETABLE] + inventory[ITEM_CANNED_FOOD]
-			  + inventory[ITEM_MEAT] + inventory[ITEM_COOKED_MEAT];
-	sprintf_s(buf, sizeof(buf), "%s   약초 %d [Q]  물 %d [R]  음식 %d [F]",
-			  player->weapon ? "파이프" : "맨손", inventory[ITEM_HERB], inventory[ITEM_CLEAN_WATER], meals);
-	renderer->DrawTexts(32, 176, buf, kHudDim, false);
-
-	if (stats.unspentPoints > 0)
+	// Under the objective box, and whatever comes after goes under it in turn.
+	float top = hudLeftBottom + 8.0f;
+	float panelH = stats.unspentPoints > 0 ? 134.0f : 100.0f;
+	hudLeftBottom = top + panelH;
+	if (!UnderMemoMap(18.0f, top, 330.0f, panelH))
 	{
-		float pulse = 0.65f + 0.35f * sinf(time * 5.0f);
-		sprintf_s(buf, sizeof(buf), "분배할 능력치 %d점  [C]", stats.unspentPoints);
-		renderer->DrawRectPx(18.0f, 194.0f, 330.0f, 28.0f, kHudPanel, 0.38f);
-		renderer->DrawTexts(32, 213, buf, kHudAccent * pulse, false);
+		int y = (int)top;
+		renderer->DrawPanelPx(18.0f, top, 330.0f, 100.0f, UI_MIST, kHudPanel, 0.38f);
+
+		sprintf_s(buf, sizeof(buf), "Lv %d", stats.level);
+		renderer->DrawTexts(32, y + 32, buf, kHudAccent, true);
+
+		sprintf_s(buf, sizeof(buf), "체력  %d / %d", (int)(health + 0.5f), (int)(maxHealth + 0.5f));
+		renderer->DrawTexts(104, y + 20, buf, kHudInk, false);
+		renderer->DrawBarPx(104.0f, top + 26.0f, 228.0f, 10.0f, health / maxHealth,
+							Vec3(0.75f, 0.28f, 0.25f), Vec3(0.45f, 0.85f, 0.55f));
+
+		sprintf_s(buf, sizeof(buf), "경험치  %d / %d", stats.xp, need);
+		renderer->DrawTexts(104, y + 54, buf, kHudDim, false);
+		renderer->DrawBarPx(104.0f, top + 60.0f, 228.0f, 8.0f, (float)stats.xp / (float)need,
+							Vec3(0.40f, 0.55f, 0.75f), Vec3(0.60f, 0.85f, 0.95f));
+
+		int meals = inventory[ITEM_BERRIES] + inventory[ITEM_VEGETABLE] + inventory[ITEM_CANNED_FOOD]
+				  + inventory[ITEM_MEAT] + inventory[ITEM_COOKED_MEAT];
+		sprintf_s(buf, sizeof(buf), "%s   약초 %d [Q]  물 %d [R]  음식 %d [F]",
+				  player->weapon ? "파이프" : "맨손", inventory[ITEM_HERB], inventory[ITEM_CLEAN_WATER], meals);
+		renderer->DrawTexts(32, y + 88, buf, kHudDim, false);
+
+		if (stats.unspentPoints > 0)
+		{
+			float pulse = 0.65f + 0.35f * sinf(time * 5.0f);
+			sprintf_s(buf, sizeof(buf), "분배할 능력치 %d점  [C]", stats.unspentPoints);
+			renderer->DrawPanelPx(18.0f, top + 106.0f, 330.0f, 28.0f, UI_MIST, kHudPanel, 0.38f);
+			renderer->DrawTexts(32, y + 125, buf, kHudAccent * pulse, false);
+		}
 	}
 
 	if (levelUpTimer > 0.0f)
@@ -759,12 +877,13 @@ void Game::DrawStatPanel()
 	const int h = renderer->GetHeight();
 
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.55f);
+	HoldClicks();
 
 	float pw = 640.0f, ph = 380.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
 	float py = (float)h * 0.5f - ph * 0.5f;
-	renderer->DrawRectPx(px, py, pw, ph, Vec3(0.10f, 0.11f, 0.10f), 0.94f);
-	renderer->DrawRectPx(px, py, pw, 3.0f, Vec3(0.45f, 0.60f, 0.50f), 0.8f);
+	renderer->DrawPanelPx(px, py, pw, ph, UI_WINDOW, Vec3(0.10f, 0.11f, 0.10f), 0.94f);
+	renderer->DrawPanelPx(px, py, pw, 3.0f, UI_RULE, Vec3(0.45f, 0.60f, 0.50f), 0.8f);
 
 	int pending = 0;
 	CharacterStats preview = stats;
@@ -790,7 +909,8 @@ void Game::DrawStatPanel()
 	{
 		bool selected = (i == statCursor);
 		if (selected)
-			renderer->DrawRectPx((float)x - 14.0f, (float)y - 18.0f, pw - 44.0f, 26.0f, Vec3(0.25f, 0.40f, 0.34f), 0.45f);
+			renderer->DrawPanelPx((float)x - 14.0f, (float)y - 18.0f, pw - 44.0f, 26.0f, UI_SELECT, Vec3(0.25f, 0.40f, 0.34f), 0.45f);
+		AddHotspot((float)x - 14.0f, (float)y - 20.0f, pw - 44.0f, 30.0f, 'd', 'a', &statCursor, i);
 
 		// Columns sit at fixed offsets: the font is proportional, so padding with spaces would not line up.
 		Vec3 color = selected ? kHudInk : kHudDim;
@@ -828,5 +948,6 @@ void Game::DrawStatPanel()
 	if (level == LEVEL_ROUTE && (guide == GUIDE_ASSIGN_STATS || guide == GUIDE_ASSIGN_AGAIN))
 		renderer->DrawTexts(x, (int)(py + ph) - 48, "팁: D를 몇 번 눌러 오른쪽 숫자가 어떻게 바뀌는지 보라.", kHudDim, false);
 
-	renderer->DrawTexts(x, (int)(py + ph) - 22, "W/S 선택    D 올리기    A 내리기    E 확정    C 닫기", kHudAccent, false);
+	const KeyHint help[] = { { "W/S 선택", 0 }, { "D·클릭 올리기", 0 }, { "A·오른쪽 클릭 내리기", 0 }, { "E 확정", 'e' }, { "C 닫기", 'c' } };
+	DrawKeyHints(x, (int)(py + ph) - 22, help, 5, kHudAccent);
 }

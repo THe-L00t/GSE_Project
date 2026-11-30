@@ -16,10 +16,10 @@
 | 항목 | 내용 | 상태 |
 |---|---|---|
 | 프로젝트 | SimpleGame (게임소프트웨어공학 3-2) | 확정 |
-| 게임 제목 | 미정 (작업명 SimpleGame) | 미정 |
+| 게임 제목 | 「네가 살 곳」 (작업명 SimpleGame, 2026-11-16. 근거는 `GameConcept.md` 2026-11-16) | 가결정 |
 | 장르 | 오픈 월드 RPG | 확정 |
 | 차원 · 시점 | 2.5D 쿼터뷰 (탑다운 사선 시점) | 확정 |
-| 기술 기반 | 실시간 렌더링. C++ / OpenGL 3.3 (freeglut + GLEW), Visual Studio 2022 | 확정 |
+| 기술 기반 | 실시간 렌더링. C++ / OpenGL 3.3 (GLFW + GLEW, 2026-11-04 freeglut 에서 바꿈), Visual Studio 2022 | 확정 |
 | 플랫폼 | Windows (x64/Win32) | 확정 (프로젝트 설정 기준) |
 | 시간적 배경 | 자연이 많이 남아 있는 현대 아포칼립스 이후 시대 | 확정 |
 | 분위기 | 자연 진화적, 몽환적 | 확정 |
@@ -263,8 +263,8 @@ NPC는 10명 안팎. 핵심은 세 명이다.
 | 항목 | 내용 |
 |---|---|
 | 언어 · API | C++, OpenGL 3.3 (GLSL `#version 330`) |
-| 라이브러리 | freeglut (창·입력·루프), GLEW (확장 로딩) |
-| 빌드 | Visual Studio 2022 (v143), Windows SDK 10.0, Unicode, 미리 컴파일된 헤더. 솔루션 `SimpleGame.sln` |
+| 라이브러리 | ~~freeglut~~ → GLFW 3.5.1 (창·입력·루프), GLEW 2.1.0 (확장 로딩). 둘 다 소스를 `SimpleGame/Dependencies/glfw`·`glew` 에 두고 정적 라이브러리로 함께 빌드한다. 실행에 DLL 이 필요 없다 (2026-11-04) |
+| 빌드 | Visual Studio 2022 (v143), Windows SDK 10.0, Unicode, 미리 컴파일된 헤더. 솔루션 `SimpleGame.sln` = `SimpleGame` + `glfw` + `glew` (SimpleGame 이 두 lib 프로젝트를 참조해 먼저 빌드·자동 링크) |
 | 구성 | Debug / Release × Win32 / x64 |
 
 ### 8.2 현재 코드 상태 (2026-09-09 기준)
@@ -323,7 +323,7 @@ NPC는 10명 안팎. 핵심은 세 명이다.
 
 ### 9.3 아직 기록이 없는 것 [미정]
 
-- 게임 제목
+- ~~게임 제목~~ → 「네가 살 곳」 [가결정] (2026-11-16)
 - 인벤토리·도감 등 메뉴 열기 키
 - 개발 범위(한 학기 안에 어디까지 만들지), 일정, 역할 분담
 - 세이브 방식, 안전 지점의 정의

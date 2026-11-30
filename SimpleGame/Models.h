@@ -49,6 +49,39 @@ enum ModelId
 	MODEL_MEAT,
 	MODEL_COOKED_MEAT,
 	MODEL_WISP,
+	MODEL_MOTE,
+	MODEL_JANGDOK,        // earthenware jars on their stone stand
+	MODEL_PYEONGSANG,     // low wooden platform bench
+	MODEL_TILLER,         // two-wheeled power tiller
+	MODEL_GATE,           // blue iron gate between wall stubs
+	MODEL_GREENHOUSE,     // vinyl greenhouse hoops
+	MODEL_RELIC_TORCH,    // the eight relics, in RelicId order
+	MODEL_RELIC_PEACHES,
+	MODEL_RELIC_WATCH,
+	MODEL_RELIC_RADIO,
+	MODEL_RELIC_TICKET,
+	MODEL_RELIC_PHOTO,
+	MODEL_RELIC_PHONE,
+	MODEL_RELIC_BADGE,
+	MODEL_OFFICE_4F,      // the old town around the start of Route 32
+	MODEL_VILLA_3F,
+	MODEL_SHOP_2F,
+	MODEL_STORE_1F,
+	MODEL_COLLAPSED_BUILDING,
+	MODEL_EMPTY_HOUSE,    // what is left further out
+	MODEL_HOUSE_SITE,
+	MODEL_BLOCK_WALL,
+	MODEL_GUARDRAIL,
+	MODEL_STREETLAMP,
+	MODEL_TRAFFIC_LIGHT,
+	MODEL_ROAD_SIGN,
+	MODEL_WATER,          // a pond's surface: the oval with its wandering shore, scaled to each pond
+	MODEL_REEDS,          // a clump of reeds at the water's edge
+	MODEL_PYLON,          // the transmission tower on the ridge, from where the great tree shows
+	MODEL_GREAT_TREE,     // the tree at the root, drawn at full size
+	MODEL_DOHYEON,        // the collector of Ginkgo Town
+	MODEL_YEOUL,          // the child who grew up in the spores
+	MODEL_SCHOOL_WALL,    // the old school wall at the town gate, with the mother's chalk on it
 	MODEL_COUNT
 };
 

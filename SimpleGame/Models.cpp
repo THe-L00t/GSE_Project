@@ -15,7 +15,12 @@ namespace
 		"herb", "water_flask", "relic",
 		"shadow", "ground",
 		"grandma", "shed", "garden_bed", "vegetable", "berry_red", "berry_pale", "deer",
-		"canned_food", "bus_stop", "ginkgo", "pole", "meat", "cooked_meat", "wisp",
+		"canned_food", "bus_stop", "ginkgo", "pole", "meat", "cooked_meat", "wisp", "mote",
+		"jangdok", "pyeongsang", "tiller", "gate", "greenhouse",
+		"relic_torch", "relic_peaches", "relic_watch", "relic_radio", "relic_ticket", "relic_photo", "relic_phone", "relic_badge",
+		"office_4f", "villa_3f", "shop_2f", "store_1f", "collapsed_building",
+		"empty_house", "house_site", "block_wall", "guardrail", "streetlamp", "traffic_light", "road_sign",
+		"water", "reeds", "pylon", "great_tree", "dohyeon", "yeoul", "school_wall",
 	};
 
 	const Vec3 kMoss(0.24f, 0.38f, 0.24f);
@@ -115,7 +120,7 @@ OccluderSize ModelOccluder(int id)
 	// Canopy or roof reach and top height, rounded up from the recipes below.
 	switch (id)
 	{
-	case MODEL_TREE:     return { 2.0f, 5.6f };
+	case MODEL_TREE:     return { 2.2f, 5.7f };
 	case MODEL_PINE:     return { 1.6f, 5.2f };
 	case MODEL_GINKGO:   return { 2.6f, 8.0f };
 	case MODEL_HOUSE_A:
@@ -124,8 +129,22 @@ OccluderSize ModelOccluder(int id)
 	case MODEL_BUS_STOP: return { 1.7f, 2.6f };
 	case MODEL_CAR:      return { 2.0f, 1.5f };
 	case MODEL_TRUCK:    return { 2.3f, 2.0f };
-	case MODEL_ROCK:     return { 0.9f, 1.0f };
+	case MODEL_ROCK:     return { 1.0f, 1.0f };
 	case MODEL_RUIN:     return { 1.8f, 1.9f };
+	case MODEL_GATE:     return { 1.9f, 2.1f };
+	case MODEL_GREENHOUSE: return { 2.8f, 2.4f };
+	case MODEL_OFFICE_4F: return { 6.4f, 14.0f };
+	case MODEL_VILLA_3F: return { 6.0f, 10.5f };
+	case MODEL_SHOP_2F:  return { 5.3f, 7.5f };
+	case MODEL_STORE_1F: return { 5.0f, 4.0f };
+	case MODEL_COLLAPSED_BUILDING: return { 6.0f, 7.0f };
+	case MODEL_EMPTY_HOUSE: return { 4.5f, 3.6f };
+	case MODEL_BLOCK_WALL: return { 2.0f, 1.6f };
+	case MODEL_ROAD_SIGN: return { 1.4f, 3.4f };
+	case MODEL_REEDS:    return { 0.9f, 1.9f };
+	case MODEL_PYLON:    return { 6.6f, 13.0f };   // its fallen line runs out along the ground
+	case MODEL_GREAT_TREE: return { 10.0f, 17.5f };
+	case MODEL_SCHOOL_WALL: return { 3.2f, 1.8f };
 	default:             return { 0.0f, 0.0f };
 	}
 }
@@ -702,6 +721,270 @@ ModelRecipe BuildRecipe(int id)
 		// A mote of what a creature was holding, set free; centred so it can be placed anywhere.
 		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 0.0f, 0.0f), Vec3(0.10f, 0.10f, 0.10f), Vec3(0.95f, 1.00f, 0.92f));
 		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 0.0f, 0.0f), Vec3(0.05f, 0.22f, 0.05f), Vec3(0.55f, 0.95f, 0.80f));
+		break;
+
+	case MODEL_MOTE:
+		// White, so the tint alone gives an ember, a glint or a puff of dust its colour.
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 0.0f, 0.0f), Vec3(0.10f, 0.10f, 0.10f), Vec3(0.95f, 0.95f, 0.95f));
+		break;
+
+	// Stand-ins for the Blender models below, used only when their files are missing.
+	case MODEL_JANGDOK:
+	{
+		const Vec3 onggi(0.30f, 0.18f, 0.11f);
+		r.Add(SHAPE_BOX, Vec3(0.0f, 0.12f, 0.0f), Vec3(1.8f, 0.24f, 1.2f), stone * 0.9f);
+		const float jars[5][3] = { { -0.55f, 0.25f, 0.62f }, { 0.05f, -0.25f, 0.55f }, { 0.55f, 0.20f, 0.48f }, { -0.30f, -0.30f, 0.40f }, { 0.45f, -0.32f, 0.36f } };
+		for (int i = 0; i < 5; ++i)
+		{
+			float s = jars[i][2];
+			r.Add(SHAPE_ELLIPSOID, Vec3(jars[i][0], 0.24f + s * 0.5f, jars[i][1]), Vec3(s, s, s), onggi);
+			r.Add(SHAPE_CYLINDER, Vec3(jars[i][0], 0.24f + s * 0.98f, jars[i][1]), Vec3(s * 0.6f, 0.05f, s * 0.6f), onggi * 0.8f);
+		}
+		r.Add(SHAPE_ELLIPSOID, Vec3(-0.75f, 0.24f, -0.45f), Vec3(0.40f, 0.12f, 0.30f), moss, ANIM_PULSE);
+		break;
+	}
+
+	case MODEL_PYEONGSANG:
+	{
+		const Vec3 wood(0.33f, 0.27f, 0.21f);
+		r.Add(SHAPE_BOX, Vec3(0.0f, 0.42f, 0.0f), Vec3(1.8f, 0.07f, 1.4f), wood);
+		for (int i = 0; i < 4; ++i)
+		{
+			float x = (i % 2 == 0) ? -0.80f : 0.80f;
+			float z = (i < 2) ? -0.60f : 0.60f;
+			r.Add(SHAPE_BOX, Vec3(x, 0.20f, z), Vec3(0.09f, 0.40f, 0.09f), wood * 0.8f);
+		}
+		r.Add(SHAPE_BOX, Vec3(0.35f, 0.50f, 0.20f), Vec3(0.60f, 0.10f, 0.45f), Vec3(0.45f, 0.30f, 0.26f));
+		break;
+	}
+
+	case MODEL_TILLER:
+		r.Add(SHAPE_BOX, Vec3(0.0f, 0.62f, -0.50f), Vec3(0.55f, 0.45f, 0.70f), rust);
+		AddWheel(r, 0.42f, -0.55f, 0.75f, 0.18f);
+		AddWheel(r, -0.42f, -0.55f, 0.75f, 0.18f);
+		r.Add(SHAPE_CYLINDER, Vec3(0.18f, 0.90f, 0.45f), Vec3(0.05f, 1.60f, 0.05f), dark).Rotated(Vec3(1.2f, 0.0f, 0.0f));
+		r.Add(SHAPE_CYLINDER, Vec3(-0.18f, 0.90f, 0.45f), Vec3(0.05f, 1.60f, 0.05f), dark).Rotated(Vec3(1.2f, 0.0f, 0.0f));
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 0.86f, -0.50f), Vec3(0.50f, 0.12f, 0.60f), moss, ANIM_PULSE);
+		break;
+
+	case MODEL_GATE:
+		r.Add(SHAPE_BOX, Vec3(-1.45f, 0.95f, 0.0f), Vec3(0.70f, 1.90f, 0.30f), stone);
+		r.Add(SHAPE_BOX, Vec3(1.45f, 0.95f, 0.0f), Vec3(0.70f, 1.90f, 0.30f), stone);
+		r.Add(SHAPE_BOX, Vec3(-0.55f, 0.95f, 0.0f), Vec3(1.05f, 1.80f, 0.05f), Vec3(0.24f, 0.36f, 0.44f));
+		r.Add(SHAPE_BOX, Vec3(0.60f, 0.95f, 0.25f), Vec3(1.05f, 1.80f, 0.05f), Vec3(0.24f, 0.36f, 0.44f)).Rotated(Vec3(0.0f, -0.5f, 0.0f));
+		r.Add(SHAPE_ELLIPSOID, Vec3(-1.45f, 1.92f, 0.0f), Vec3(0.75f, 0.12f, 0.35f), moss, ANIM_PULSE);
+		break;
+
+	case MODEL_GREENHOUSE:
+		for (int i = 0; i < 5; ++i)
+		{
+			float z = -2.4f + 1.2f * (float)i;
+			r.Add(SHAPE_CYLINDER, Vec3(-1.15f, 0.85f, z), Vec3(0.05f, 1.8f, 0.05f), kMetal).Rotated(Vec3(0.0f, 0.0f, -0.35f));
+			r.Add(SHAPE_CYLINDER, Vec3(1.15f, 0.85f, z), Vec3(0.05f, 1.8f, 0.05f), kMetal).Rotated(Vec3(0.0f, 0.0f, 0.35f));
+			r.Add(SHAPE_CYLINDER, Vec3(0.0f, 2.05f, z), Vec3(0.05f, 1.6f, 0.05f), kMetal).Rotated(Vec3(0.0f, 0.0f, kPi * 0.5f));
+		}
+		r.Add(SHAPE_CYLINDER, Vec3(0.0f, 2.1f, 0.0f), Vec3(0.04f, 5.0f, 0.04f), kMetal).Rotated(Vec3(kPi * 0.5f, 0.0f, 0.0f));
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 0.3f, 0.0f), Vec3(1.8f, 0.6f, 4.0f), Vec3(0.20f, 0.31f, 0.20f), ANIM_SWAY);
+		break;
+
+	case MODEL_RELIC_TORCH:
+	case MODEL_RELIC_PEACHES:
+	case MODEL_RELIC_WATCH:
+	case MODEL_RELIC_RADIO:
+	case MODEL_RELIC_TICKET:
+	case MODEL_RELIC_PHOTO:
+	case MODEL_RELIC_PHONE:
+	case MODEL_RELIC_BADGE:
+		r = BuildRecipe(MODEL_RELIC);
+		break;
+
+	case MODEL_OFFICE_4F:
+		r.Add(SHAPE_BOX, Vec3(0.0f, 6.25f, 0.0f), Vec3(10.0f, 12.5f, 8.0f), Vec3(0.52f, 0.49f, 0.43f));
+		for (int i = 0; i < 4; ++i)
+			r.Add(SHAPE_BOX, Vec3(0.0f, 1.6f + 3.0f * (float)i, 4.02f), Vec3(9.0f, 1.4f, 0.05f), kGlass);
+		r.Add(SHAPE_BOX, Vec3(0.0f, 13.1f, -1.5f), Vec3(1.8f, 1.2f, 1.8f), Vec3(0.30f, 0.42f, 0.46f));
+		r.Add(SHAPE_ELLIPSOID, Vec3(-3.5f, 12.5f, 2.5f), Vec3(2.6f, 0.4f, 2.0f), moss, ANIM_PULSE);
+		break;
+
+	case MODEL_VILLA_3F:
+		r.Add(SHAPE_BOX, Vec3(0.0f, 6.05f, 0.0f), Vec3(9.0f, 6.9f, 8.0f), Vec3(0.46f, 0.26f, 0.21f));
+		for (int i = 0; i < 4; ++i)
+			r.Add(SHAPE_BOX, Vec3(i % 2 == 0 ? -4.2f : 4.2f, 1.3f, i < 2 ? -3.7f : 3.7f), Vec3(0.5f, 2.6f, 0.5f), stone);
+		r.Add(SHAPE_BOX, Vec3(0.0f, 1.3f, 0.0f), Vec3(8.0f, 2.6f, 7.0f), dark);
+		r.Add(SHAPE_BOX, Vec3(0.0f, 5.0f, 4.02f), Vec3(7.0f, 1.2f, 0.05f), kGlass);
+		r.Add(SHAPE_BOX, Vec3(0.0f, 7.8f, 4.02f), Vec3(7.0f, 1.2f, 0.05f), kGlass);
+		break;
+
+	case MODEL_SHOP_2F:
+		r.Add(SHAPE_BOX, Vec3(0.0f, 3.3f, 0.0f), Vec3(8.0f, 6.6f, 7.0f), Vec3(0.55f, 0.53f, 0.48f));
+		r.Add(SHAPE_BOX, Vec3(0.0f, 1.3f, 3.52f), Vec3(7.0f, 2.4f, 0.05f), dark);
+		r.Add(SHAPE_BOX, Vec3(0.0f, 3.0f, 3.6f), Vec3(7.6f, 0.8f, 0.2f), Vec3(0.30f, 0.40f, 0.52f));
+		r.Add(SHAPE_BOX, Vec3(0.0f, 4.8f, 3.52f), Vec3(5.0f, 1.1f, 0.05f), kGlass);
+		r.Add(SHAPE_CYLINDER, Vec3(2.0f, 7.1f, -1.5f), Vec3(1.4f, 1.0f, 1.4f), Vec3(0.30f, 0.42f, 0.46f));
+		break;
+
+	case MODEL_STORE_1F:
+		r.Add(SHAPE_BOX, Vec3(0.0f, 1.9f, 0.0f), Vec3(8.0f, 3.8f, 6.0f), Vec3(0.60f, 0.60f, 0.56f));
+		r.Add(SHAPE_BOX, Vec3(0.0f, 1.3f, 3.02f), Vec3(7.2f, 2.4f, 0.05f), kGlass);
+		r.Add(SHAPE_BOX, Vec3(0.0f, 3.2f, 3.1f), Vec3(8.0f, 0.7f, 0.2f), Vec3(0.30f, 0.46f, 0.36f));
+		break;
+
+	case MODEL_COLLAPSED_BUILDING:
+		r.Add(SHAPE_BOX, Vec3(-2.3f, 3.3f, -2.0f), Vec3(4.4f, 6.6f, 4.0f), Vec3(0.46f, 0.45f, 0.42f));
+		r.Add(SHAPE_BOX, Vec3(2.0f, 1.2f, 0.5f), Vec3(5.0f, 0.3f, 6.0f), Vec3(0.46f, 0.45f, 0.42f)).Rotated(Vec3(0.3f, 0.0f, -0.25f));
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.5f, 0.4f, 2.0f), Vec3(7.0f, 1.6f, 4.0f), Vec3(0.38f, 0.36f, 0.33f));
+		r.Add(SHAPE_ELLIPSOID, Vec3(1.5f, 1.0f, 1.0f), Vec3(2.2f, 0.5f, 2.0f), moss, ANIM_PULSE);
+		break;
+
+	case MODEL_EMPTY_HOUSE:
+		r.Add(SHAPE_BOX, Vec3(0.0f, 1.3f, 0.0f), Vec3(7.0f, 2.6f, 5.5f), Vec3(0.50f, 0.50f, 0.47f));
+		r.Add(SHAPE_PRISM, Vec3(0.0f, 3.1f, 0.0f), Vec3(7.4f, 1.0f, 5.9f), Vec3(0.40f, 0.41f, 0.40f));
+		r.Add(SHAPE_BOX, Vec3(1.0f, 0.95f, 2.77f), Vec3(1.2f, 1.9f, 0.05f), dark);
+		r.Add(SHAPE_ELLIPSOID, Vec3(-2.0f, 3.2f, 1.0f), Vec3(2.4f, 0.4f, 1.8f), moss, ANIM_PULSE);
+		break;
+
+	case MODEL_HOUSE_SITE:
+		r.Add(SHAPE_BOX, Vec3(0.0f, 0.08f, 0.0f), Vec3(7.0f, 0.16f, 5.5f), Vec3(0.44f, 0.44f, 0.41f));
+		r.Add(SHAPE_BOX, Vec3(-3.35f, 0.5f, 0.0f), Vec3(0.3f, 0.8f, 5.5f), stone);
+		r.Add(SHAPE_BOX, Vec3(0.0f, 0.35f, -2.6f), Vec3(7.0f, 0.5f, 0.3f), stone);
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.8f, 0.2f, 0.5f), Vec3(4.0f, 0.4f, 3.0f), Vec3(0.22f, 0.33f, 0.21f), ANIM_SWAY);
+		break;
+
+	case MODEL_BLOCK_WALL:
+		r.Add(SHAPE_BOX, Vec3(0.0f, 0.8f, 0.0f), Vec3(4.0f, 1.6f, 0.2f), Vec3(0.52f, 0.52f, 0.49f));
+		r.Add(SHAPE_ELLIPSOID, Vec3(-1.0f, 1.6f, 0.0f), Vec3(1.4f, 0.15f, 0.3f), moss, ANIM_PULSE);
+		break;
+
+	case MODEL_GUARDRAIL:
+		r.Add(SHAPE_BOX, Vec3(0.0f, 0.62f, 0.05f), Vec3(4.0f, 0.32f, 0.08f), Vec3(0.55f, 0.56f, 0.55f));
+		for (int i = 0; i < 3; ++i)
+			r.Add(SHAPE_BOX, Vec3(-1.9f + 1.9f * (float)i, 0.4f, 0.2f), Vec3(0.12f, 0.8f, 0.12f), kMetal);
+		break;
+
+	case MODEL_STREETLAMP:
+		r.Add(SHAPE_CYLINDER, Vec3(0.0f, 3.25f, 0.0f), Vec3(0.16f, 6.5f, 0.16f), Vec3(0.50f, 0.51f, 0.50f));
+		r.Add(SHAPE_BOX, Vec3(0.0f, 6.45f, 0.85f), Vec3(0.12f, 0.12f, 1.7f), Vec3(0.50f, 0.51f, 0.50f));
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 6.35f, 1.6f), Vec3(0.35f, 0.18f, 0.6f), kMetal);
+		break;
+
+	case MODEL_TRAFFIC_LIGHT:
+		r.Add(SHAPE_CYLINDER, Vec3(0.0f, 2.75f, 0.0f), Vec3(0.2f, 5.5f, 0.2f), Vec3(0.48f, 0.49f, 0.48f));
+		r.Add(SHAPE_BOX, Vec3(1.6f, 5.3f, 0.0f), Vec3(3.2f, 0.14f, 0.14f), Vec3(0.48f, 0.49f, 0.48f));
+		r.Add(SHAPE_BOX, Vec3(2.6f, 5.0f, 0.1f), Vec3(1.3f, 0.4f, 0.3f), dark);
+		r.Add(SHAPE_BOX, Vec3(0.0f, 2.6f, 0.15f), Vec3(0.35f, 0.7f, 0.25f), dark);
+		break;
+
+	case MODEL_ROAD_SIGN:
+		r.Add(SHAPE_BOX, Vec3(-1.1f, 1.7f, 0.0f), Vec3(0.1f, 3.4f, 0.1f), kMetal);
+		r.Add(SHAPE_BOX, Vec3(1.1f, 1.7f, 0.0f), Vec3(0.1f, 3.4f, 0.1f), kMetal);
+		r.Add(SHAPE_BOX, Vec3(0.0f, 2.7f, 0.08f), Vec3(2.6f, 1.4f, 0.05f), Vec3(0.16f, 0.36f, 0.26f));
+		break;
+
+	case MODEL_WATER:
+		r.Add(SHAPE_POND, Vec3(0.0f, 0.0f, 0.0f), Vec3(1.0f, 1.0f, 1.0f), Vec3(1.0f, 1.0f, 1.0f));
+		break;
+
+	case MODEL_REEDS:
+	{
+		// Stand-in for the Blender clump: thin stems splaying from one root, a plume on most.
+		const Vec3 stem(0.50f, 0.54f, 0.34f);
+		const Vec3 plume(0.72f, 0.64f, 0.53f);
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 0.02f, 0.0f), Vec3(0.44f, 0.10f, 0.40f), Vec3(0.24f, 0.27f, 0.18f));
+		for (int i = 0; i < 9; ++i)
+		{
+			float a = (float)i / 9.0f * 2.0f * kPi;
+			float h = 1.1f + 0.45f * (float)((i * 5) % 9) / 8.0f;
+			Vec3 lean(cosf(a) * 0.12f, 0.0f, sinf(a) * 0.12f);
+			r.Add(SHAPE_CYLINDER, Vec3(lean.x * 0.5f, h * 0.5f, lean.z * 0.5f), Vec3(0.022f, h, 0.022f), stem, ANIM_SWAY)
+				.Rotated(Vec3(sinf(a) * 0.12f, 0.0f, -cosf(a) * 0.12f));
+			if (i % 3 != 2)
+				r.Add(SHAPE_ELLIPSOID, Vec3(lean.x, h + 0.08f, lean.z), Vec3(0.07f, 0.24f, 0.07f), plume, ANIM_SWAY);
+		}
+		break;
+	}
+
+	case MODEL_PYLON:
+	{
+		// Stand-in for the Blender tower: four legs leaning in to a mast, three cross arms, vines up one side.
+		const Vec3 steel(0.36f, 0.37f, 0.36f);
+		for (int i = 0; i < 4; ++i)
+		{
+			float sx = (i & 1) ? 1.0f : -1.0f;
+			float sz = (i & 2) ? 1.0f : -1.0f;
+			r.Add(SHAPE_BOX, Vec3(sx * 1.0f, 5.5f, sz * 1.0f), Vec3(0.14f, 11.1f, 0.14f), steel)
+				.Rotated(Vec3(-sz * 0.104f, 0.0f, sx * 0.104f));
+		}
+		r.Add(SHAPE_BOX, Vec3(0.0f, 12.0f, 0.0f), Vec3(0.5f, 2.2f, 0.5f), steel);
+		for (int k = 0; k < 3; ++k)
+			r.Add(SHAPE_BOX, Vec3(0.0f, 9.0f + 1.4f * (float)k, 0.0f), Vec3(4.2f - 0.6f * (float)k, 0.12f, 0.16f), steel);
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.9f, 3.0f, 0.9f), Vec3(0.7f, 6.0f, 0.7f), kDarkMoss, ANIM_SWAY);
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 0.2f, 0.0f), Vec3(3.6f, 0.5f, 3.6f), moss);
+		break;
+	}
+
+	case MODEL_GREAT_TREE:
+		// Stand-in for the Blender tree: flared trunk, a broad bluish dome in three tiers, glowing blossoms at its rim.
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 0.05f, 0.0f), Vec3(13.0f, 0.2f, 13.0f), moss);
+		r.Add(SHAPE_CONE, Vec3(0.0f, 0.9f, 0.0f), Vec3(6.0f, 1.8f, 6.0f), bark * 0.9f);
+		r.Add(SHAPE_CYLINDER, Vec3(0.0f, 5.0f, 0.0f), Vec3(2.6f, 10.0f, 2.6f), bark);
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 12.2f, 0.0f), Vec3(18.0f, 6.0f, 18.0f), Vec3(0.11f, 0.21f, 0.18f));
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 14.6f, 0.0f), Vec3(12.0f, 4.6f, 12.0f), Vec3(0.16f, 0.29f, 0.24f));
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 16.3f, 0.0f), Vec3(5.0f, 2.2f, 5.0f), Vec3(0.24f, 0.39f, 0.30f));
+		for (int i = 0; i < 10; ++i)
+		{
+			float a = (float)i / 10.0f * 2.0f * kPi;
+			r.Add(SHAPE_ELLIPSOID, Vec3(cosf(a) * 8.6f, 11.4f + 0.6f * (float)(i % 3), sinf(a) * 8.6f), Vec3(0.4f, 0.4f, 0.4f), sporeGlow, ANIM_PULSE);
+		}
+		break;
+
+	case MODEL_DOHYEON:
+	{
+		const Vec3 coat(0.37f, 0.36f, 0.25f);
+		const Vec3 leather(0.40f, 0.27f, 0.17f);
+		for (int i = 0; i < 2; ++i)
+		{
+			float side = (i == 0) ? -1.0f : 1.0f;
+			r.Add(SHAPE_BOX, Vec3(side * 0.10f, 0.06f, 0.03f), Vec3(0.12f, 0.12f, 0.26f), Vec3(0.27f, 0.20f, 0.15f));
+			r.Add(SHAPE_CYLINDER, Vec3(side * 0.10f, 0.32f, 0.0f), Vec3(0.13f, 0.44f, 0.13f), Vec3(0.22f, 0.22f, 0.23f));
+			r.Add(SHAPE_CYLINDER, Vec3(side * 0.25f, 1.12f, 0.0f), Vec3(0.11f, 0.52f, 0.11f), coat, ANIM_BREATHE);
+			r.Add(SHAPE_ELLIPSOID, Vec3(side * 0.265f, 0.82f, 0.02f), Vec3(0.08f, 0.10f, 0.07f), skin, ANIM_BREATHE);
+		}
+		r.Add(SHAPE_CONE, Vec3(0.0f, 0.75f, 0.0f), Vec3(0.50f, 0.55f, 0.38f), coat, ANIM_BREATHE);
+		r.Add(SHAPE_CYLINDER, Vec3(0.0f, 1.18f, 0.0f), Vec3(0.42f, 0.50f, 0.30f), coat, ANIM_BREATHE);
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 1.45f, 0.0f), Vec3(0.22f, 0.08f, 0.20f), Vec3(0.52f, 0.30f, 0.22f), ANIM_BREATHE);
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 1.615f, 0.03f), Vec3(0.23f, 0.27f, 0.24f), skin, ANIM_BREATHE);
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 1.74f, 0.02f), Vec3(0.27f, 0.10f, 0.28f), Vec3(0.33f, 0.30f, 0.25f), ANIM_BREATHE);
+		r.Add(SHAPE_BOX, Vec3(0.0f, 1.63f, 0.155f), Vec3(0.17f, 0.03f, 0.01f), Vec3(0.12f, 0.10f, 0.09f), ANIM_BREATHE);
+		r.Add(SHAPE_BOX, Vec3(0.14f, 0.83f, 0.18f), Vec3(0.22f, 0.18f, 0.07f), leather, ANIM_BREATHE);
+		break;
+	}
+
+	case MODEL_YEOUL:
+	{
+		const Vec3 raincoat(0.30f, 0.45f, 0.40f);
+		for (int i = 0; i < 2; ++i)
+		{
+			float side = (i == 0) ? -1.0f : 1.0f;
+			r.Add(SHAPE_CYLINDER, Vec3(side * 0.065f, 0.15f, 0.0f), Vec3(0.10f, 0.30f, 0.10f), Vec3(0.72f, 0.57f, 0.24f));
+			r.Add(SHAPE_CYLINDER, Vec3(side * 0.065f, 0.47f, 0.0f), Vec3(0.12f, 0.26f, 0.12f), Vec3(0.37f, 0.28f, 0.20f));
+			r.Add(SHAPE_CYLINDER, Vec3(side * 0.17f, 0.74f, 0.0f), Vec3(0.08f, 0.34f, 0.08f), raincoat, ANIM_BREATHE);
+		}
+		r.Add(SHAPE_CONE, Vec3(0.0f, 0.75f, 0.0f), Vec3(0.32f, 0.42f, 0.27f), raincoat, ANIM_BREATHE);
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 1.10f, 0.025f), Vec3(0.23f, 0.24f, 0.22f), skin, ANIM_BREATHE);
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 1.14f, -0.02f), Vec3(0.26f, 0.22f, 0.25f), Vec3(0.13f, 0.11f, 0.10f), ANIM_BREATHE);
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 1.19f, 0.0f), Vec3(0.27f, 0.04f, 0.26f), Vec3(0.30f, 0.45f, 0.23f), ANIM_BREATHE);
+		r.Add(SHAPE_CYLINDER, Vec3(0.225f, 0.42f, 0.014f), Vec3(0.16f, 0.10f, 0.16f), Vec3(0.57f, 0.45f, 0.28f));
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.17f, 1.30f, -0.03f), Vec3(0.04f, 0.04f, 0.04f), sporeGlow, ANIM_PULSE);
+		break;
+	}
+
+	case MODEL_SCHOOL_WALL:
+		// Stand-in for the Blender wall: a block wall on its footing, the chalk a pale patch on the front.
+		r.Add(SHAPE_BOX, Vec3(0.0f, 0.07f, 0.0f), Vec3(6.0f, 0.14f, 0.30f), Vec3(0.40f, 0.40f, 0.38f));
+		r.Add(SHAPE_BOX, Vec3(-0.4f, 0.94f, 0.0f), Vec3(5.2f, 1.60f, 0.20f), Vec3(0.50f, 0.50f, 0.47f));
+		r.Add(SHAPE_BOX, Vec3(2.6f, 0.54f, 0.0f), Vec3(0.8f, 0.80f, 0.20f), Vec3(0.50f, 0.50f, 0.47f));
+		r.Add(SHAPE_BOX, Vec3(-0.9f, 0.75f, 0.105f), Vec3(2.4f, 0.80f, 0.01f), Vec3(0.80f, 0.80f, 0.76f));
+		r.Add(SHAPE_ELLIPSOID, Vec3(-2.5f, 1.78f, 0.0f), Vec3(0.7f, 0.10f, 0.24f), moss);
 		break;
 
 	default:

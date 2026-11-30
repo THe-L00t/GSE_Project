@@ -156,8 +156,13 @@ void Game::AddFence(const Vec3& from, const Vec3& to)
 		AddProp(MODEL_FENCE_POST, LerpV(from, to, t), kUnitScale, 0.0f, 0.0f, 0.0f);
 	}
 
-	Vec3 mid = LerpV(from, to, 0.5f);
-	AddProp(MODEL_FENCE_RAIL, Vec3(mid.x, 0.62f, mid.z), Vec3(0.08f, 0.12f, len), atan2f(d.x, d.z), 0.0f, 0.0f);
+	// One rail per span, so a weathered plank is never stretched along the whole fence.
+	float span = len / (float)posts;
+	for (int i = 0; i < posts; ++i)
+	{
+		Vec3 mid = LerpV(from, to, ((float)i + 0.5f) / (float)posts);
+		AddProp(MODEL_FENCE_RAIL, Vec3(mid.x, 0.62f, mid.z), Vec3(0.08f, 0.12f, span), atan2f(d.x, d.z), 0.0f, 0.0f);
+	}
 }
 
 SleeperActor* Game::AddSleeper(const Vec3& pos, float yaw, bool grandma, float phase)
@@ -234,14 +239,43 @@ void Game::BuildVillage()
 
 	AddProp(MODEL_TRUCK, Vec3(11.5f, 0.0f, 15.0f), kUnitScale, 0.30f, 1.05f, 2.2f);
 
+	// Everyday things of a country yard: the jars by grandmother's house, the bench where neighbours sat,
+	// a tiller left by the shed, a gate with no wall left to keep, and the bare hoops of a greenhouse.
+	AddProp(MODEL_JANGDOK, Vec3(3.4f, 0.0f, -11.4f), kUnitScale, 0.0f, 0.9f, 0.6f);
+	AddProp(MODEL_PYEONGSANG, Vec3(4.3f, 0.0f, -6.9f), kUnitScale, 0.2f, 0.9f, 0.7f);
+	AddProp(MODEL_TILLER, Vec3(10.4f, 0.0f, -12.2f), kUnitScale, 0.6f, 0.6f, 0.9f);
+	AddProp(MODEL_GATE, Vec3(9.5f, 0.0f, -2.4f), kUnitScale, 0.12f, 0.0f, 0.0f);
+	for (int side = -1; side <= 1; side += 2)
+	{
+		// Only the wall stubs block; the open leaf lets you through.
+		Actor* stub = levelNode->AddChild(new Actor(ACTOR_NODE));
+		stub->SetPosition(Vec3(9.5f + 1.45f * (float)side, 0.0f, -2.4f - 0.17f * (float)side));
+		stub->collider.shape = COLLIDER_BOX;
+		stub->collider.halfX = 0.4f;
+		stub->collider.halfZ = 0.2f;
+	}
+	AddProp(MODEL_GREENHOUSE, Vec3(17.6f, 0.0f, -8.2f), kUnitScale, 0.0f, 0.0f, 0.0f);
+	AddProp(MODEL_JANGDOK, Vec3(-10.8f, 0.0f, 19.4f), Vec3(0.85f, 0.85f, 0.85f), 1.1f, 0.8f, 0.6f);
+
 	// Road sign toward Route 32
 	const float signZ = 24.5f;
 	PropActor* sign = AddProp(MODEL_SIGN, Vec3(RoadCenter(signZ) + 3.2f, 0.0f, signZ), kUnitScale, 0.0f, 0.0f, 0.0f);
 	sign->emissive = 0.10f;
 
-	// After the props: the player is pushed out of the water last.
-	water = levelNode->AddChild(new WaterActor(22.0f, 18.0f));
-	water->SetPosition(Vec3(-15.0f, 0.03f, -14.0f));
+	// The pond whose mist kept the village, turned and sized to keep clear of grandmother's house, the tree by
+	// it and the deer's path. The well ran dry first; the pond has only just begun to draw back.
+	water = levelNode->AddChild(new WaterActor(19.6f, 16.8f, 1.2f, 1.0f));
+	water->SetPosition(Vec3(-17.0f, 0.03f, -15.0f));
+	water->SetYaw(1.5f);
+
+	// Reeds round all but the house side (the deer slips away into them at night), and stones on the bared mud.
+	std::vector<ChunkProp> shore;
+	ShoreDressing(Vec3(-17.0f, 0.0f, -15.0f), 9.8f, 8.4f, 1.5f, 1.2f, 0.0f, 0x0A11A9E5ULL, shore);
+	for (size_t i = 0; i < shore.size(); ++i)
+	{
+		float s = shore[i].scale;
+		AddProp(shore[i].model, shore[i].pos, Vec3(s, s, s), shore[i].yaw, 0.0f, 0.0f);
+	}
 
 	GroundParams ground;
 	ground.stage = 0.0f;
@@ -422,6 +456,7 @@ void Game::ResolveVillageCollisions()
 		else if (a->collider.shape == COLLIDER_CIRCLE)
 			PushOutOfCircle(pos, player->collider.radius, a->WorldPosition(), a->collider.radius);
 	}
+	water->PushOut(pos, player->collider.radius);
 	player->SetPosition(pos);
 }
 
@@ -463,7 +498,7 @@ void Game::SetTutorial(int next)
 
 	case TUT_PACK:
 		inventory[ITEM_HERB] += 2;
-		ShowMessage("할머니 선반에 천에 싼 약초 두 묶음이 있다. 문 앞에서 배낭을 꾸려라.", 5.0f);
+		ShowMessage("편지 곁의 지도를 챙겼다(M으로 펼치기). 선반의 약초 두 묶음도 챙겨, 문 앞에서 배낭을 꾸려라.", 6.0f);
 		break;
 
 	case TUT_LEAVE:
@@ -523,6 +558,8 @@ void Game::TalkToGrandmother()
 void Game::Pick(ForageActor& f)
 {
 	if (f.picked) return;
+	PlayPlayerAction("pickup");
+	if (f.forage != FORAGE_PALE_BERRY) audio.Play(SND_FORAGE);
 
 	switch (f.forage)
 	{
@@ -576,6 +613,7 @@ void Game::WakeNextMorning()
 	sporeVisual = 0.55f;
 	sporeExposure = 0.15f;
 	dayCardTimer = 0.0f;
+	audio.Play(SND_WAKE);
 	SetTutorial(TUT_FIND_GRANDMOTHER);
 }
 
@@ -733,6 +771,7 @@ void Game::TryInteract()
 		{
 			riceEaten = true;
 			foodMeter = 100.0f;
+			audio.Play(SND_EAT);
 			ShowMessage("솥의 밥이 아직 따뜻하다. 한 톨도 남김없이 먹는다.", 4.0f);
 		}
 		else
@@ -743,6 +782,7 @@ void Game::TryInteract()
 
 	case SPOT_WELL:
 		waterMeter = 100.0f;
+		audio.PlayAt(SND_WELL, wellPos);
 		if (tutorial == TUT_FETCH_WATER)
 		{
 			inventory[ITEM_CLEAN_WATER] += 2;
@@ -847,6 +887,7 @@ void Game::HandlePackKey(unsigned char key)
 	int used = packTorch ? 1 : 0;
 	for (int r = 0; r < kPackItemRows; ++r) used += packTake[kPackRows[r]];
 	bool torchRow = packCursor == kPackItemRows;
+	if (key == 'w' || key == 's' || key == 'a' || key == 'd') audio.Play(SND_UI_MOVE);
 
 	switch (key)
 	{
@@ -888,6 +929,7 @@ void Game::ConfirmPack()
 	}
 
 	packOpen = false;
+	audio.Play(SND_UI_CONFIRM);
 	ShowMessage("배낭을 멘다. 두고 가는 것은 할머니 곁에 남는다.", 4.0f);
 	SetTutorial(TUT_LEAVE);
 }
@@ -922,9 +964,10 @@ void Game::ObjectiveText(char* buf, size_t size) const
 void Game::VillageHelp(char* buf, size_t size) const
 {
 	// Keys appear as the day teaches them.
-	sprintf_s(buf, size, "WASD 이동   SPACE 구르기   E 상호작용%s%s   T 시간   F2 건너뛰기   F4 옵션   ESC 종료",
+	sprintf_s(buf, size, "WASD 이동   SPACE 구르기   E 상호작용%s%s%s   T 시간   F2 건너뛰기   F4 옵션   ESC 메뉴",
 			  tutorial >= TUT_FORAGE ? "   I 배낭   F 먹기" : "",
-			  torchOwned ? "   L 손전등   B 도감" : "");
+			  torchOwned ? "   L 손전등   B 도감" : "",
+			  tutorial >= TUT_PACK ? "   M 지도" : "");
 }
 
 void Game::DrawVillageHud()
@@ -937,9 +980,14 @@ void Game::DrawVillageHud()
 
 	sprintf_s(buf, sizeof(buf), "꿈 조각  %d / %d", fragments, fragmentGoal);
 	int tw = renderer->TextWidth(buf, false);
-	renderer->DrawRectPx((float)(w - tw - 46), 18.0f, (float)(tw + 28), 38.0f, kHudPanel, 0.38f);
-	renderer->DrawTexts(w - tw - 32, 42, buf, fragments >= fragmentGoal ? kHudAccent : kHudInk, false);
+	hudRightBottom = 18.0f + 38.0f;
+	if (!UnderMemoMap((float)(w - tw - 46), 18.0f, (float)(tw + 28), 38.0f))
+	{
+		renderer->DrawPanelPx((float)(w - tw - 46), 18.0f, (float)(tw + 28), 38.0f, UI_MIST, kHudPanel, 0.38f);
+		renderer->DrawTexts(w - tw - 32, 42, buf, fragments >= fragmentGoal ? kHudAccent : kHudInk, false);
+	}
 
+	DrawWeatherHud();
 	DrawSurvivalHud();
 
 	char help[256];
@@ -951,22 +999,39 @@ void Game::DrawVillageHud()
 	DrawPackPanel();
 	DrawBagPanel();
 	DrawJournalPanel();
+	DrawMapPanel();
 	if (day == 1) DrawTitleCard("물안개 마을", "포자가 찾아온 아침");
 	DrawVillageFades();
+}
+
+void Game::DialogRect(float& x, float& y, float& w, float& h) const
+{
+	const float sw = (float)renderer->GetWidth();
+	w = 900.0f;
+	h = 96.0f;
+	x = sw * 0.5f - w * 0.5f;
+	y = (float)renderer->GetHeight() - 290.0f;
+
+	// Beside her map, a note keeps to the rest of the screen.
+	float mx, my, mw, mh;
+	if (ReadingMemo() && MemoMapRect(mx, my, mw, mh))
+	{
+		float from = memoMapLeft ? mx + mw + 24.0f : 24.0f;
+		float to = memoMapLeft ? sw - 24.0f : mx - 24.0f;
+		w = Minf(w, to - from);
+		x = (from + to) * 0.5f - w * 0.5f;
+	}
 }
 
 void Game::DrawDialog()
 {
 	if (!DialogOpen()) return;
 
-	const int w = renderer->GetWidth();
-	const int h = renderer->GetHeight();
-
-	float pw = 900.0f, ph = 96.0f;
-	float px = (float)w * 0.5f - pw * 0.5f;
-	float py = (float)h - 290.0f;
-	renderer->DrawRectPx(px, py, pw, ph, Vec3(0.08f, 0.09f, 0.08f), 0.88f);
-	renderer->DrawRectPx(px, py, 4.0f, ph, Vec3(0.85f, 0.70f, 0.45f), 0.9f);
+	float px, py, pw, ph;
+	DialogRect(px, py, pw, ph);
+	renderer->DrawPanelPx(px, py, pw, ph, UI_DIALOG, Vec3(0.08f, 0.09f, 0.08f), 0.88f);
+	renderer->DrawPanelPx(px, py, 4.0f, ph, UI_LANTERN, Vec3(0.85f, 0.70f, 0.45f), 0.9f);
+	AddHotspot(px, py, pw, ph, 'e');
 
 	renderer->DrawTexts((int)px + 24, (int)py + 28, dialogSpeaker.c_str(), Vec3(0.92f, 0.80f, 0.58f), false);
 	renderer->DrawTexts((int)px + 24, (int)py + 58, dialogLines[dialogIndex].c_str(), kHudInk, false);
@@ -984,12 +1049,15 @@ void Game::DrawLetterPanel()
 	const int h = renderer->GetHeight();
 
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.55f);
+	// A click anywhere puts the letter down, as E does.
+	AddHotspot(0.0f, 0.0f, (float)w, (float)h, 'e');
 
 	float pw = 620.0f, ph = 350.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
 	float py = (float)h * 0.5f - ph * 0.5f;
-	renderer->DrawRectPx(px, py, pw, ph, Vec3(0.10f, 0.11f, 0.10f), 0.94f);
-	renderer->DrawRectPx(px, py, pw, 3.0f, Vec3(0.45f, 0.60f, 0.50f), 0.8f);
+	// On the same old paper as her map, in her pencil.
+	renderer->DrawPanelPx(px, py, pw, ph, UI_PAPER, Vec3(0.91f, 0.86f, 0.73f), 1.0f);
+	const Vec3 pencil(0.24f, 0.22f, 0.20f);
 
 	const char* lines[] =
 	{
@@ -1006,12 +1074,12 @@ void Game::DrawLetterPanel()
 	int y = (int)py + 52;
 	for (int i = 0; i < 8; ++i)
 	{
-		renderer->DrawTexts((int)px + 40, y, lines[i], Vec3(0.88f, 0.90f, 0.86f), false);
+		renderer->DrawTexts((int)px + 40, y, lines[i], pencil, false);
 		y += 26;
 	}
-	renderer->DrawTexts((int)(px + pw) - 130, y + 12, "- 순임", Vec3(0.70f, 0.76f, 0.72f), false);
-	renderer->DrawTexts((int)px + 40, y + 40, "추신. 솥에 밥 있다. 꼭 먹고 가거라.", Vec3(0.78f, 0.74f, 0.62f), false);
-	renderer->DrawTexts((int)px + 40, (int)(py + ph) - 18, "[E]  닫기", kHudAccent, false);
+	renderer->DrawTexts((int)(px + pw) - 130, y + 12, "- 순임", Vec3(0.34f, 0.31f, 0.28f), false);
+	renderer->DrawTexts((int)px + 40, y + 40, "추신. 솥에 밥 있다. 꼭 먹고 가거라.", Vec3(0.44f, 0.33f, 0.22f), false);
+	renderer->DrawTexts((int)px + 40, (int)(py + ph) - 18, "[E]·클릭  닫기", Vec3(0.16f, 0.40f, 0.34f), false);
 }
 
 void Game::DrawPackPanel()
@@ -1022,12 +1090,13 @@ void Game::DrawPackPanel()
 	const int h = renderer->GetHeight();
 
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.55f);
+	HoldClicks();
 
 	float pw = 600.0f, ph = 340.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
 	float py = (float)h * 0.5f - ph * 0.5f;
-	renderer->DrawRectPx(px, py, pw, ph, Vec3(0.10f, 0.11f, 0.10f), 0.94f);
-	renderer->DrawRectPx(px, py, pw, 3.0f, Vec3(0.45f, 0.60f, 0.50f), 0.8f);
+	renderer->DrawPanelPx(px, py, pw, ph, UI_WINDOW, Vec3(0.10f, 0.11f, 0.10f), 0.94f);
+	renderer->DrawPanelPx(px, py, pw, 3.0f, UI_RULE, Vec3(0.45f, 0.60f, 0.50f), 0.8f);
 
 	int used = packTorch ? 1 : 0;
 	for (int r = 0; r < kPackItemRows; ++r) used += packTake[kPackRows[r]];
@@ -1046,7 +1115,8 @@ void Game::DrawPackPanel()
 	{
 		bool selected = (r == packCursor);
 		if (selected)
-			renderer->DrawRectPx((float)x - 14.0f, (float)y - 18.0f, pw - 44.0f, 26.0f, Vec3(0.25f, 0.40f, 0.34f), 0.45f);
+			renderer->DrawPanelPx((float)x - 14.0f, (float)y - 18.0f, pw - 44.0f, 26.0f, UI_SELECT, Vec3(0.25f, 0.40f, 0.34f), 0.45f);
+		AddHotspot((float)x - 14.0f, (float)y - 20.0f, pw - 44.0f, 30.0f, 'd', 'a', &packCursor, r);
 
 		const char* name = "손전등";
 		if (r < kPackItemRows)
@@ -1068,7 +1138,8 @@ void Game::DrawPackPanel()
 	}
 
 	renderer->DrawTexts(x, (int)(py + ph) - 48, "두고 가는 것은 할머니와 함께 집에 남는다.", kHudDim, false);
-	renderer->DrawTexts(x, (int)(py + ph) - 22, "W/S 선택    D 넣기    A 빼기    E 완료", kHudAccent, false);
+	const KeyHint help[] = { { "W/S 선택", 0 }, { "D·클릭 넣기", 0 }, { "A·오른쪽 클릭 빼기", 0 }, { "E 완료", 'e' } };
+	DrawKeyHints(x, (int)(py + ph) - 22, help, 4, kHudAccent);
 }
 
 void Game::DrawVillageFades()

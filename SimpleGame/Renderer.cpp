@@ -1,18 +1,51 @@
 #include "stdafx.h"
 #include "Renderer.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstring>
 #include <vector>
 
 #include "Models.h"
 #include "Random.h"
-#include "Dependencies\wglew.h"
+#include "Texture.h"
+#include <GL/wglew.h>
 
 // ASCII only: the original template's CP949 comments turned into mojibake in UTF-8 tools.
 
 namespace
 {
 	const Vec3 kFireflyField(56.0f, 3.2f, 56.0f);   // the box the fireflies wander in, around the camera
+	const float kTitlePixels = 96.0f;               // the game's name on the title screen
+
+	void LogValidation(GLuint program, const char* name)
+	{
+		if (program == 0) return;
+		glValidateProgram(program);
+		GLint ok = 0;
+		glGetProgramiv(program, GL_VALIDATE_STATUS, &ok);
+		if (ok) return;
+		GLchar log[1024] = { 0 };
+		glGetProgramInfoLog(program, sizeof(log), NULL, log);
+		std::cout << name << " program does not validate: " << log << "\n";
+	}
+
+	// The far fog colour of Env.glsl, without the season tint: whatever the world leaves uncovered reads as mist.
+	Vec3 FogColorAt(float timeOfDay, const WeatherParams& weather)
+	{
+		const Vec3 kFog[5] = { Vec3(0.05f, 0.07f, 0.13f), Vec3(0.50f, 0.45f, 0.58f), Vec3(0.63f, 0.70f, 0.65f),
+							   Vec3(0.60f, 0.46f, 0.38f), Vec3(0.05f, 0.07f, 0.13f) };
+		float t = Clampf(timeOfDay, 0.0f, 0.9999f) * 4.0f;
+		int i = (int)floorf(t);
+		float f = t - (float)i;
+		f = f * f * (3.0f - 2.0f * f);
+		Vec3 fog = LerpV(kFog[i], kFog[i + 1], f);
+
+		float overcast = Clampf(weather.rain + weather.snow * 0.8f + weather.wind * 0.25f, 0.0f, 1.0f);
+		float luma = fog.x * 0.299f + fog.y * 0.587f + fog.z * 0.114f;
+		Vec3 grey = LerpV(Vec3(0.92f, 0.98f, 1.0f), Vec3(1.08f, 1.08f, 1.08f), weather.snow) * luma;
+		return LerpV(fog, grey, overcast * 0.6f);
+	}
 }
 
 Renderer::Renderer(int sizeX, int sizeY)
@@ -40,19 +73,27 @@ void Renderer::Initialize(int sizeX, int sizeY)
 	postShader      = CompileShaders("Shaders/Post.vs",      "Shaders/Post.fs");
 	volumeShader    = CompileShaders("Shaders/Post.vs",      "Shaders/Volume.fs");
 	shadowShader    = CompileShaders("Shaders/Lit.vs",       "Shaders/Shadow.fs");
+	outlineShader   = CompileShaders("Shaders/Lit.vs",       "Shaders/Outline.fs");
 	textShader      = CompileShaders("Shaders/Text.vs",      "Shaders/Text.fs");
+	mapShader       = CompileShaders("Shaders/Overlay.vs",   "Shaders/Map.fs");
 
 	CreateVertexBufferObjects();
 	CacheUniformLocations();
 	LoadModels();
+	LoadGroundTextures();
 
 	fonts[0].Load("Fonts/NanumGothic-Regular.ttf", 16.0f);
 	fonts[1].Load("Fonts/NanumGothic-Bold.ttf", 22.0f);
+	fonts[kTitleFace].Load("Fonts/NanumGothic-Bold.ttf", kTitlePixels);
 
 	CreateTargets(sizeX, sizeY);
 	CreateShadowMap();
 
 	CreateNoiseTexture();
+
+	// Every sampler has its own unit by now.
+	LogValidation(litShader, "Lit");
+	LogValidation(shadowShader, "Shadow");
 
 	if (GLEW_VERSION_3_3 || GLEW_ARB_timer_query) glGenQueries(kQueryFrames * MARK_COUNT, &timeQueries[0][0]);
 	std::cout << "GPU: " << (const char*)glGetString(GL_RENDERER) << "\n";
@@ -135,6 +176,25 @@ void Renderer::CreateTargets(int windowX, int windowY)
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneTex, 0);
 	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneDepth, 0);
 	bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+
+	// Outlined silhouettes, filtered so the ring the composite draws around them comes out smooth.
+	glGenTextures(1, &outlineTex);
+	glBindTexture(GL_TEXTURE_2D, outlineTex);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, sizeX, sizeY, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+	glGenFramebuffers(1, &outlineFbo);
+	glBindFramebuffer(GL_FRAMEBUFFER, outlineFbo);
+	glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, outlineTex, 0);
+	if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+	{
+		glDeleteFramebuffers(1, &outlineFbo);
+		glDeleteTextures(1, &outlineTex);
+		outlineFbo = outlineTex = 0;
+	}
 
 	// MSAA smooths the long diagonal edges the quarter view is full of.
 	GLint maxSamples = 0;
@@ -296,7 +356,7 @@ void Renderer::BeginShadowPass(const Vec3& focus)
 	float rise = Maxf(sinf(ang), -0.15f) * 0.9f + 0.18f;
 	Vec3 sun = Normalize(Vec3(cosf(ang) * 0.75f, Maxf(rise, 0.30f), 0.42f));
 
-	const float half = 30.0f;
+	const float half = kShadowHalf;
 	const float depth = 60.0f;
 	Mat4 view = MatLookAt(sun * 100.0f, Vec3(0.0f, 0.0f, 0.0f), Vec3(0.0f, 1.0f, 0.0f));
 
@@ -358,6 +418,9 @@ void Renderer::DeleteTargets()
 	if (sceneFbo) glDeleteFramebuffers(1, &sceneFbo);
 	if (sceneTex) glDeleteTextures(1, &sceneTex);
 	if (sceneDepth) glDeleteTextures(1, &sceneDepth);
+	if (outlineFbo) glDeleteFramebuffers(1, &outlineFbo);
+	if (outlineTex) glDeleteTextures(1, &outlineTex);
+	outlineFbo = outlineTex = 0;
 	for (int i = 0; i < 2; ++i)
 	{
 		if (volumeFbo[i]) glDeleteFramebuffers(1, &volumeFbo[i]);
@@ -423,6 +486,9 @@ void Renderer::CreateVertexBufferObjects()
 
 	glGenBuffers(1, &vboText);
 	glGenBuffers(1, &vboInstances);
+
+	glGenBuffers(1, &boneBuffer);
+	glGenTextures(1, &boneTex);
 }
 
 void Renderer::CacheUniformLocations()
@@ -441,6 +507,7 @@ void Renderer::CacheUniformLocations()
 	lit.chunkSize = glGetUniformLocation(litShader, "u_ChunkSize");
 	lit.damp = glGetUniformLocation(litShader, "u_Damp");
 	lit.road = glGetUniformLocation(litShader, "u_Road");
+	lit.city = glGetUniformLocation(litShader, "u_City");
 	lit.lightCount = glGetUniformLocation(litShader, "u_LightCount");
 	lit.lightPos = glGetUniformLocation(litShader, "u_LightPos");
 	lit.lightColor = glGetUniformLocation(litShader, "u_LightColor");
@@ -454,10 +521,37 @@ void Renderer::CacheUniformLocations()
 	lit.glowCount = glGetUniformLocation(litShader, "u_GlowCount");
 	lit.glowPos = glGetUniformLocation(litShader, "u_GlowPos");
 	lit.cutaway = glGetUniformLocation(litShader, "u_Cutaway");
+	lit.material = glGetUniformLocation(litShader, "u_Material");
+	lit.groundTex = glGetUniformLocation(litShader, "u_GroundTex");
+	lit.shore = glGetUniformLocation(litShader, "u_Shore");
+	lit.shoreShape = glGetUniformLocation(litShader, "u_ShoreShape");
+
+	// Each sampler keeps its own unit for the whole run.
+	glUseProgram(litShader);
+	glUniform1i(glGetUniformLocation(litShader, "u_Albedo"), kUnitAlbedo);
+	glUniform1i(glGetUniformLocation(litShader, "u_NormalMap"), kUnitNormal);
+	glUniform1i(glGetUniformLocation(litShader, "u_Mask"), kUnitMask);
+	glUniform1i(glGetUniformLocation(litShader, "u_GroundAlbedo"), kUnitGroundAlbedo);
+	glUniform1i(glGetUniformLocation(litShader, "u_GroundNormal"), kUnitGroundNormal);
+	glUniform1i(glGetUniformLocation(litShader, "u_GroundHeight"), kUnitGroundHeight);
+	glUniform1i(glGetUniformLocation(litShader, "u_Bones"), kUnitBones);
+	glUniform4f(lit.material, 0.0f, 0.0f, 0.0f, 0.0f);
+	glUniform1f(lit.groundTex, 0.0f);
+	glUseProgram(0);
 
 	shadow.viewProj = glGetUniformLocation(shadowShader, "u_ViewProj");
 	shadow.model = glGetUniformLocation(shadowShader, "u_Model");
 	shadow.time = glGetUniformLocation(shadowShader, "u_Time");
+	glUseProgram(shadowShader);
+	glUniform1i(glGetUniformLocation(shadowShader, "u_Bones"), kUnitBones);
+	glUseProgram(0);
+
+	outlineLoc.viewProj = glGetUniformLocation(outlineShader, "u_ViewProj");
+	outlineLoc.model = glGetUniformLocation(outlineShader, "u_Model");
+	outlineLoc.time = glGetUniformLocation(outlineShader, "u_Time");
+	glUseProgram(outlineShader);
+	glUniform1i(glGetUniformLocation(outlineShader, "u_Bones"), kUnitBones);
+	glUseProgram(0);
 
 	overlay.rect = glGetUniformLocation(overlayShader, "u_Rect");
 	overlay.mode = glGetUniformLocation(overlayShader, "u_Mode");
@@ -506,6 +600,19 @@ void Renderer::CacheUniformLocations()
 	post.hunger = glGetUniformLocation(postShader, "u_Hunger");
 	post.grade = glGetUniformLocation(postShader, "u_Grade");
 	post.hurt = glGetUniformLocation(postShader, "u_Hurt");
+	post.focus = glGetUniformLocation(postShader, "u_Focus");
+	post.tiltShift = glGetUniformLocation(postShader, "u_TiltShift");
+	post.memo = glGetUniformLocation(postShader, "u_Memo");
+	post.recall = glGetUniformLocation(postShader, "u_Recall");
+	post.ripple = glGetUniformLocation(postShader, "u_Ripple");
+	post.heat = glGetUniformLocation(postShader, "u_Heat");
+	post.depth = glGetUniformLocation(postShader, "u_Depth");
+	post.ao = glGetUniformLocation(postShader, "u_Ao");
+	post.outlineOn = glGetUniformLocation(postShader, "u_OutlineOn");
+	post.spotlight = glGetUniformLocation(postShader, "u_Spotlight");
+	glUseProgram(postShader);
+	glUniform1i(glGetUniformLocation(postShader, "u_Outline"), kUnitOutline);
+	glUseProgram(0);
 
 	volume.invViewProj = glGetUniformLocation(volumeShader, "u_InvViewProj");
 	volume.lightViewProj = glGetUniformLocation(volumeShader, "u_LightViewProj");
@@ -526,6 +633,20 @@ void Renderer::CacheUniformLocations()
 
 	textScreen = glGetUniformLocation(textShader, "u_Screen");
 	textAtlas = glGetUniformLocation(textShader, "u_Atlas");
+	textMode = glGetUniformLocation(textShader, "u_Mode");
+	textTime = glGetUniformLocation(textShader, "u_Time");
+	textReveal = glGetUniformLocation(textShader, "u_Reveal");
+	textBox = glGetUniformLocation(textShader, "u_Box");
+
+	mapLoc.rect = glGetUniformLocation(mapShader, "u_Rect");
+	mapLoc.size = glGetUniformLocation(mapShader, "u_Size");
+	mapLoc.world = glGetUniformLocation(mapShader, "u_World");
+	mapLoc.places = glGetUniformLocation(mapShader, "u_Places");
+	mapLoc.road = glGetUniformLocation(mapShader, "u_Road");
+	mapLoc.reservoir = glGetUniformLocation(mapShader, "u_Reservoir");
+	mapLoc.player = glGetUniformLocation(mapShader, "u_Player");
+	mapLoc.time = glGetUniformLocation(mapShader, "u_Time");
+	mapLoc.positionAttrib = glGetAttribLocation(mapShader, "a_Position");
 }
 
 void Renderer::LoadModels()
@@ -536,8 +657,17 @@ void Renderer::LoadModels()
 
 	meshes.resize(meshData.size());
 	modelQueue.resize(meshData.size());
+	skeletons.resize(meshData.size());
+	int assets = 0;
 	for (size_t i = 0; i < meshData.size(); ++i)
 	{
+		// A model made in Blender wins; the shape recipe stands in when its file is missing.
+		if (LoadAssetModel((int)i))
+		{
+			++assets;
+			continue;
+		}
+
 		const std::vector<MeshVertex>& vertices = meshData[i].vertices;
 		if (vertices.empty()) continue;
 
@@ -547,7 +677,91 @@ void Renderer::LoadModels()
 		meshes[i].count = (int)vertices.size();
 	}
 
-	std::cout << "Models: " << ((int)meshData.size() - built) << " loaded from Cache/Models, " << built << " built.\n";
+	std::cout << "Models: " << assets << " from Assets/Models, the rest from shape recipes ("
+		<< ((int)meshData.size() - built) << " cached, " << built << " built).\n";
+}
+
+bool Renderer::LoadAssetModel(int id)
+{
+	std::string path;
+	if (!FindDataFile(std::string("Assets/Models/") + ModelName(id) + ".gsm", path)) return false;
+
+	AssetMesh asset;
+	if (!LoadAssetMesh(path, asset)) return false;
+
+	GpuMesh& g = meshes[id];
+	glGenBuffers(1, &g.vbo);
+	glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
+	glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(asset.vertices.size() * sizeof(AssetVertex)), &asset.vertices[0], GL_STATIC_DRAW);
+
+	g.index32 = asset.vertices.size() > 65535;
+	glGenBuffers(1, &g.ebo);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, g.ebo);
+	if (g.index32)
+	{
+		glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(asset.indices.size() * sizeof(uint32_t)), &asset.indices[0], GL_STATIC_DRAW);
+	}
+	else
+	{
+		std::vector<uint16_t> shortIndices(asset.indices.begin(), asset.indices.end());
+		glBufferData(GL_ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(shortIndices.size() * sizeof(uint16_t)), &shortIndices[0], GL_STATIC_DRAW);
+	}
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+
+	g.count = (int)asset.indices.size();
+	g.asset = true;
+	g.specular = asset.specular;
+	g.emissive = asset.emissive;
+
+	// A missing map falls back to a plain one, so the model still draws: white, flat, unoccluded and rough.
+	const unsigned char fallback[3][4] = { { 255, 255, 255, 255 }, { 128, 128, 255, 255 }, { 255, 210, 0, 255 } };
+	for (int t = 0; t < 3; ++t)
+	{
+		if (!asset.textures[t].empty()) g.textures[t] = LoadTexture2D("Assets/Textures/" + asset.textures[t]);
+		if (g.textures[t] == 0) g.textures[t] = SolidTexture(fallback[t][0], fallback[t][1], fallback[t][2], fallback[t][3]);
+	}
+
+	if (asset.skeleton.BoneCount() > 0)
+	{
+		skeletons[id] = asset.skeleton;
+		std::string clips;
+		if (FindDataFile(std::string("Assets/Models/") + ModelName(id) + ".gsa", clips))
+			LoadAssetClips(clips, skeletons[id]);
+		g.skinned = true;
+	}
+	return true;
+}
+
+void Renderer::LoadGroundTextures()
+{
+	const char* layers[5] = { "grass", "moss", "dirt", "concrete", "forest" };
+	std::vector<std::string> albedo, normal, height;
+	for (int i = 0; i < 5; ++i)
+	{
+		std::string base = std::string("Assets/Textures/ground_") + layers[i];
+		albedo.push_back(base + "_albedo.jpg");
+		normal.push_back(base + "_normal.jpg");
+		height.push_back(base + "_height.jpg");
+	}
+
+	groundAlbedo = LoadTextureArray(albedo);
+	groundNormal = LoadTextureArray(normal);
+	groundHeight = LoadTextureArray(height);
+	if (groundAlbedo == 0 || groundNormal == 0 || groundHeight == 0)
+	{
+		// All or nothing: the ground falls back to its painted colours.
+		if (groundAlbedo) glDeleteTextures(1, &groundAlbedo);
+		if (groundNormal) glDeleteTextures(1, &groundNormal);
+		if (groundHeight) glDeleteTextures(1, &groundHeight);
+		groundAlbedo = groundNormal = groundHeight = 0;
+	}
+	std::cout << "Ground: " << (groundAlbedo ? "Blender layers loaded" : "painted colours") << "\n";
+}
+
+const Skeleton* Renderer::ModelSkeleton(int id) const
+{
+	if (id < 0 || id >= (int)meshes.size() || !meshes[id].skinned) return nullptr;
+	return &skeletons[id];
 }
 
 void Renderer::AddShader(GLuint program, const char* shaderText, GLenum shaderType)
@@ -660,15 +874,8 @@ GLuint Renderer::CompileShaders(const char* filenameVS, const char* filenameFS)
 		return 0;
 	}
 
-	glValidateProgram(program);
-	glGetProgramiv(program, GL_VALIDATE_STATUS, &success);
-	if (!success)
-	{
-		glGetProgramInfoLog(program, sizeof(errorLog), NULL, errorLog);
-		std::cout << filenameVS << ", " << filenameFS << " Error validating shader program\n" << errorLog;
-		return 0;
-	}
-
+	// Validation waits for LogValidation at the end of Initialize: right after linking every sampler still
+	// points at unit 0, and samplers of different kinds on one unit would fail it for no real reason.
 	std::cout << filenameVS << ", " << filenameFS << " shader compiled.\n";
 	return program;
 }
@@ -708,19 +915,24 @@ void Renderer::BeginFrame()
 	BindSceneTarget();
 	shadowActive = false;
 
-	// The ground plane always fills the orthographic view, so the clear colour never shows.
-	glClearColor(0.05f, 0.06f, 0.07f, 1.0f);
+	// The ground should fill the view; if a frame ever leaves a gap, it shows the fog instead of black.
+	Vec3 clear = FogColorAt(timeOfDay, weather);
+	glClearColor(clear.x, clear.y, clear.z, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 	glEnable(GL_DEPTH_TEST);
 	glDepthMask(GL_TRUE);
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+	// The level's pond sets this again as it is drawn.
+	shore = ShoreParams();
 }
 
 void Renderer::EndScene()
 {
 	FlushModels();
+	DrawOutlines();
 	MarkGpu(MARK_SCENE);
 	if (!postReady)
 	{
@@ -733,7 +945,7 @@ void Renderer::EndScene()
 		glBindFramebuffer(GL_READ_FRAMEBUFFER, msFbo);
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneFbo);
 		glBlitFramebuffer(0, 0, targetWidth, targetHeight, 0, 0, targetWidth, targetHeight, GL_COLOR_BUFFER_BIT, GL_NEAREST);
-		if (VolumeOn())
+		if (VolumeOn() || AoOn())
 			glBlitFramebuffer(0, 0, targetWidth, targetHeight, 0, 0, targetWidth, targetHeight, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
 	}
 
@@ -754,6 +966,26 @@ void Renderer::EndScene()
 	glUniform1f(post.hunger, screenFx.hunger);
 	glUniform3f(post.grade, screenFx.grade.x, screenFx.grade.y, screenFx.grade.z);
 	glUniform1f(post.hurt, screenFx.hurt);
+	float focusU = 0.5f, focusV = 0.5f;
+	ProjectUv(screenFx.focus, focusU, focusV);
+	glUniform2f(post.focus, focusU, focusV);
+	glUniform1f(post.tiltShift, screenFx.tiltShift);
+	glUniform1f(post.memo, screenFx.memo);
+	glUniform1f(post.recall, screenFx.recall);
+	float rippleU = 0.5f, rippleV = 0.5f;
+	ProjectUv(screenFx.rippleAt, rippleU, rippleV);
+	glUniform3f(post.ripple, rippleU, rippleV, screenFx.ripple);
+
+	// One world unit in screen heights: the orthographic view keeps it the same everywhere on screen.
+	float heat[8] = {};
+	for (int i = 0; i < 2; ++i)
+	{
+		float* h = &heat[i * 4];
+		if (screenFx.heatStrength[i] <= 0.0f || !ProjectUv(screenFx.heat[i], h[0], h[1])) continue;
+		h[2] = pixelsPerUnit / (float)targetHeight;
+		h[3] = screenFx.heatStrength[i];
+	}
+	glUniform4fv(post.heat, 2, heat);
 
 	glBindBuffer(GL_ARRAY_BUFFER, vboScreen);
 	glEnableVertexAttribArray(post.positionAttrib);
@@ -782,6 +1014,8 @@ void Renderer::EndScene()
 		DrawPostPass(volumeFbo[0], bloomWidth, bloomHeight, 1, volumeTex[1], bw, bh);
 	}
 
+	glActiveTexture(GL_TEXTURE4);
+	glBindTexture(GL_TEXTURE_2D, AoOn() ? sceneDepth : 0);
 	glActiveTexture(GL_TEXTURE3);
 	glBindTexture(GL_TEXTURE_2D, VolumeOn() ? volumeTex[0] : 0);
 	glActiveTexture(GL_TEXTURE1);
@@ -789,8 +1023,21 @@ void Renderer::EndScene()
 	glActiveTexture(GL_TEXTURE0);
 	glUniform1i(post.volume, 3);
 	glUniform1f(post.volumeOn, VolumeOn() ? 1.0f : 0.0f);
+	glUniform1i(post.depth, 4);
+	glUniform3f(post.ao, AoOn() ? 1.0f : 0.0f, depthRange, pixelsPerUnit / (float)targetHeight);
+	glActiveTexture(GL_TEXTURE0 + kUnitOutline);
+	glBindTexture(GL_TEXTURE_2D, outlineOn ? outlineTex : 0);
+	glUniform1f(post.outlineOn, outlineOn ? 1.0f : 0.0f);
+	glUniform1f(post.spotlight, outlineOn ? screenFx.spotlight : 0.0f);
+	glActiveTexture(GL_TEXTURE0);
 	DrawPostPass(0, (int)windowSizeX, (int)windowSizeY, 2, sceneTex, (float)targetWidth, (float)targetHeight);
 
+	glActiveTexture(GL_TEXTURE0 + kUnitOutline);
+	glBindTexture(GL_TEXTURE_2D, 0);
+
+	// Unit 4 goes back to the noise the lit shader reads there; the depth only borrowed it for the composite.
+	glActiveTexture(GL_TEXTURE4);
+	glBindTexture(GL_TEXTURE_2D, noiseTex);
 	glActiveTexture(GL_TEXTURE3);
 	glBindTexture(GL_TEXTURE_2D, 0);
 	glActiveTexture(GL_TEXTURE1);
@@ -803,6 +1050,67 @@ void Renderer::EndScene()
 	glDepthMask(GL_TRUE);
 	glEnable(GL_DEPTH_TEST);
 	MarkGpu(MARK_POST);
+}
+
+void Renderer::DrawOutlines()
+{
+	outlineOn = false;
+	if (outlineQueue.empty()) return;
+	if (!postReady || outlineFbo == 0 || outlineShader == 0)
+	{
+		outlineQueue.clear();
+		return;
+	}
+
+	// Silhouettes only: no depth test, so what stands in front of an outlined model does not cut its ring.
+	std::stable_sort(outlineQueue.begin(), outlineQueue.end(),
+		[](const OutlineDraw& a, const OutlineDraw& b) { return a.mesh < b.mesh; });
+	instanceData.clear();
+	for (size_t i = 0; i < outlineQueue.size(); ++i)
+		instanceData.push_back(outlineQueue[i].instance);
+
+	glBindFramebuffer(GL_FRAMEBUFFER, outlineFbo);
+	glViewport(0, 0, targetWidth, targetHeight);
+	glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+	glClear(GL_COLOR_BUFFER_BIT);
+	glDisable(GL_DEPTH_TEST);
+	glDisable(GL_BLEND);
+
+	Mat4 identity;
+	glUseProgram(outlineShader);
+	glUniformMatrix4fv(outlineLoc.viewProj, 1, GL_FALSE, viewProj.m);
+	glUniformMatrix4fv(outlineLoc.model, 1, GL_FALSE, identity.m);
+	glUniform1f(outlineLoc.time, time);
+
+	glBindBuffer(GL_ARRAY_BUFFER, vboInstances);
+	GLsizeiptr bytes = (GLsizeiptr)(instanceData.size() * sizeof(Instance));
+	if (bytes > instanceCapacity) instanceCapacity = bytes * 2;
+	glBufferData(GL_ARRAY_BUFFER, instanceCapacity, NULL, GL_STREAM_DRAW);
+	glBufferSubData(GL_ARRAY_BUFFER, 0, bytes, &instanceData[0]);
+
+	maskPass = true;
+	SetInstanceArrays(true);
+	size_t start = 0;
+	while (start < outlineQueue.size())
+	{
+		size_t end = start + 1;
+		while (end < outlineQueue.size() && outlineQueue[end].mesh == outlineQueue[start].mesh) ++end;
+		DrawInstances(outlineQueue[start].mesh, (int)start, (int)(end - start));
+		start = end;
+	}
+	SetInstanceArrays(false);
+	maskPass = false;
+
+	for (GLuint loc = 0; loc <= 3; ++loc)
+		glDisableVertexAttribArray(loc);
+	for (GLuint loc = 11; loc <= 14; ++loc)
+		glDisableVertexAttribArray(loc);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+	glEnable(GL_DEPTH_TEST);
+	glEnable(GL_BLEND);
+
+	outlineQueue.clear();
+	outlineOn = true;
 }
 
 void Renderer::DrawPostPass(GLuint target, int width, int height, int mode, GLuint source, float sourceWidth, float sourceHeight)
@@ -822,6 +1130,11 @@ void Renderer::DrawPostPass(GLuint target, int width, int height, int mode, GLui
 bool Renderer::VolumeOn() const
 {
 	return settings.volumetric > 0 && volumeShader != 0 && volumeReady && postReady;
+}
+
+bool Renderer::AoOn() const
+{
+	return settings.ssao && postReady;
 }
 
 void Renderer::DrawVolumePass()
@@ -875,6 +1188,7 @@ int Renderer::TakeDrawCalls()
 void Renderer::SetCamera(const Mat4& view, const Mat4& proj, const Vec3& eye, float pxPerUnit)
 {
 	viewProj = Mul(proj, view);
+	depthRange = 2.0f / Maxf(fabsf(proj.m[10]), 1e-6f);
 	camPos = eye;
 	// Point sprites are sized in target pixels, which shrink with the render scale.
 	pixelsPerUnit = pxPerUnit * (postReady ? (float)targetHeight / (float)windowSizeY : 1.0f);
@@ -890,6 +1204,15 @@ bool Renderer::WorldToScreen(const Vec3& pos, float& sx, float& sy) const
 
 	sx = (cx / cw * 0.5f + 0.5f) * (float)windowSizeX;
 	sy = (0.5f - cy / cw * 0.5f) * (float)windowSizeY;
+	return true;
+}
+
+bool Renderer::ProjectUv(const Vec3& pos, float& u, float& v) const
+{
+	float sx, sy;
+	if (!WorldToScreen(pos, sx, sy)) return false;
+	u = sx / (float)windowSizeX;
+	v = 1.0f - sy / (float)windowSizeY;
 	return true;
 }
 
@@ -951,6 +1274,8 @@ void Renderer::BindLit(const Mat4& model, int mode)
 	glUniform4f(lit.torchPos, torchPos.x, torchPos.y, torchPos.z, torchOn ? 1.0f : 0.0f);
 	glUniform3f(lit.torchDir, torchDir.x, torchDir.y, torchDir.z);
 	glUniform4f(lit.cutaway, cutawayPos.x, cutawayPos.y, cutawayPos.z, cutawayStrength);
+	glUniform4f(lit.shore, shore.center.x, shore.center.z, shore.halfX, shore.halfZ);
+	glUniform4f(lit.shoreShape, shore.yaw, shore.dry, shore.mist, 0.0f);
 
 	// Uniforms stay with the program, so the light list goes up once per change.
 	if (lightsDirty)
@@ -974,21 +1299,60 @@ void Renderer::BindLit(const Mat4& model, int mode)
 	glVertexAttrib4f(7, 0.0f, 0.0f, 0.0f, 1.0f);
 	glVertexAttrib4f(8, 1.0f, 1.0f, 1.0f, 0.0f);
 	glVertexAttrib4f(9, 0.0f, 0.0f, 0.0f, 0.0f);
+	glVertexAttrib4f(10, -1.0f, 0.0f, 0.0f, 0.0f);
 }
 
 void Renderer::BindMesh(int id)
 {
 	// Attribute locations are fixed by layout qualifiers in Lit.vs.
-	const GLsizei stride = (GLsizei)sizeof(MeshVertex);
-	glBindBuffer(GL_ARRAY_BUFFER, meshes[id].vbo);
-	glEnableVertexAttribArray(0);
-	glEnableVertexAttribArray(1);
-	glEnableVertexAttribArray(2);
-	glEnableVertexAttribArray(3);
-	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (void*)0);
-	glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 3));
-	glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 6));
-	glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 9));
+	const GpuMesh& mesh = meshes[id];
+	glBindBuffer(GL_ARRAY_BUFFER, mesh.vbo);
+	for (GLuint loc = 0; loc <= 3; ++loc)
+		glEnableVertexAttribArray(loc);
+
+	if (!mesh.asset)
+	{
+		const GLsizei stride = (GLsizei)sizeof(MeshVertex);
+		glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (void*)0);
+		glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 3));
+		glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 6));
+		glVertexAttribPointer(3, 1, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 9));
+
+		// A recipe mesh has no maps and no bones: the shader reads these as constants.
+		for (GLuint loc = 11; loc <= 14; ++loc)
+			glDisableVertexAttribArray(loc);
+		glVertexAttrib4f(11, 0.0f, 0.0f, 0.0f, 0.0f);
+		glVertexAttrib4f(12, 1.0f, 0.0f, 0.0f, 1.0f);
+		glVertexAttrib4f(13, 0.0f, 0.0f, 0.0f, 0.0f);
+		glVertexAttrib4f(14, 0.0f, 0.0f, 0.0f, 0.0f);
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+		if (!shadowPass && !maskPass) glUniform4f(lit.material, 0.0f, 0.0f, 0.0f, 0.0f);
+		return;
+	}
+
+	const GLsizei stride = (GLsizei)sizeof(AssetVertex);
+	glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, stride, (void*)offsetof(AssetVertex, px));
+	glVertexAttribPointer(1, 3, GL_SHORT, GL_TRUE, stride, (void*)offsetof(AssetVertex, normal));
+	glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, (void*)offsetof(AssetVertex, color));
+	glVertexAttribPointer(3, 1, GL_UNSIGNED_INT, GL_FALSE, stride, (void*)offsetof(AssetVertex, anim));
+	for (GLuint loc = 11; loc <= 14; ++loc)
+		glEnableVertexAttribArray(loc);
+	glVertexAttribPointer(11, 2, GL_FLOAT, GL_FALSE, stride, (void*)offsetof(AssetVertex, u));
+	glVertexAttribPointer(12, 4, GL_SHORT, GL_TRUE, stride, (void*)offsetof(AssetVertex, tangent));
+	glVertexAttribPointer(13, 4, GL_UNSIGNED_BYTE, GL_FALSE, stride, (void*)offsetof(AssetVertex, joints));
+	glVertexAttribPointer(14, 4, GL_UNSIGNED_BYTE, GL_TRUE, stride, (void*)offsetof(AssetVertex, weights));
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, mesh.ebo);
+
+	if (!shadowPass && !maskPass)
+	{
+		for (int t = 0; t < 3; ++t)
+		{
+			glActiveTexture(GL_TEXTURE0 + kUnitAlbedo + t);
+			glBindTexture(GL_TEXTURE_2D, mesh.textures[t]);
+		}
+		glActiveTexture(GL_TEXTURE0);
+		glUniform4f(lit.material, 1.0f, mesh.specular, mesh.emissive, 0.0f);
+	}
 }
 
 void Renderer::DrawMesh(int id)
@@ -996,18 +1360,48 @@ void Renderer::DrawMesh(int id)
 	if (id < 0 || id >= (int)meshes.size() || meshes[id].count == 0) return;
 
 	BindMesh(id);
-	glDrawArrays(GL_TRIANGLES, 0, meshes[id].count);
+	if (meshes[id].asset)
+		glDrawElements(GL_TRIANGLES, meshes[id].count, meshes[id].index32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT, (void*)0);
+	else
+		glDrawArrays(GL_TRIANGLES, 0, meshes[id].count);
 	++drawCalls;
 
-	glDisableVertexAttribArray(0);
-	glDisableVertexAttribArray(1);
-	glDisableVertexAttribArray(2);
-	glDisableVertexAttribArray(3);
+	for (GLuint loc = 0; loc <= 3; ++loc)
+		glDisableVertexAttribArray(loc);
+	for (GLuint loc = 11; loc <= 14; ++loc)
+		glDisableVertexAttribArray(loc);
+}
+
+bool Renderer::MayShow(const Vec3& pos, float reach, float top) const
+{
+	// Both views are orthographic, so two rows of the matrix give where the point lands in clip space.
+	if (shadowPass)
+	{
+		const float* m = lightViewProj.m;
+		float x = m[0] * pos.x + m[4] * pos.y + m[8] * pos.z + m[12];
+		float y = m[1] * pos.x + m[5] * pos.y + m[9] * pos.z + m[13];
+		float margin = 1.0f + (reach + top) / kShadowHalf;
+		return fabsf(x) <= margin && fabsf(y) <= margin;
+	}
+
+	const float* m = viewProj.m;
+	float x = m[0] * pos.x + m[4] * pos.y + m[8] * pos.z + m[12];
+	float y = m[1] * pos.x + m[5] * pos.y + m[9] * pos.z + m[13];
+
+	// Clip units per world unit across and up the screen. Whatever stands up shows from below the bottom edge.
+	float perX = 2.0f * pixelsPerUnit / Maxf((float)windowSizeX, 1.0f);
+	float perY = 2.0f * pixelsPerUnit / Maxf((float)windowSizeY, 1.0f);
+	return fabsf(x) <= 1.0f + reach * perX && y <= 1.0f + reach * perY && y >= -1.0f - (reach + top) * perY;
 }
 
 void Renderer::DrawModel(int id, const Mat4& model, const DrawParams& params)
 {
 	if (id < 0 || id >= (int)meshes.size() || meshes[id].count == 0) return;
+
+	// A creature coming apart stops casting a shadow once half of it is light. The whole instance shares one
+	// dissolve value, so it is left out here instead of discarded per fragment, which would cost the shadow
+	// pass its early depth test.
+	if (shadowPass && params.dissolve > 0.5f) return;
 
 	Instance instance;
 	for (int i = 0; i < 16; ++i) instance.model[i] = model.m[i];
@@ -1019,7 +1413,41 @@ void Renderer::DrawModel(int id, const Mat4& model, const DrawParams& params)
 	instance.flash = params.flash;
 	instance.dissolve = params.dissolve;
 	instance.cutaway = ModelOccluder(id).radius > 0.0f ? 1.0f : 0.0f;
+	instance.boneBase = -1.0f;
+	instance.moss = params.moss;
+	instance.spare[0] = instance.spare[1] = 0.0f;
+
+	// A rigged model brings its pose: three rows of each bone's matrix go into this pass's bone buffer.
+	if (params.skin != nullptr && meshes[id].skinned && (int)params.skin->size() == skeletons[id].BoneCount())
+	{
+		instance.boneBase = (float)(boneData.size() / 12);
+		for (size_t b = 0; b < params.skin->size(); ++b)
+		{
+			const float* m = (*params.skin)[b].m;
+			for (int row = 0; row < 3; ++row)
+			{
+				boneData.push_back(m[row]);
+				boneData.push_back(m[4 + row]);
+				boneData.push_back(m[8 + row]);
+				boneData.push_back(m[12 + row]);
+			}
+		}
+	}
 	modelQueue[id].push_back(instance);
+
+	// An outlined model is drawn a second time, flat, into the outline target: its colour and strength ride
+	// in the tint and emissive. It keeps its phase and pose, so the silhouette sways and moves with it.
+	if (!shadowPass && params.outline > 0.0f)
+	{
+		OutlineDraw draw;
+		draw.mesh = id;
+		draw.instance = instance;
+		draw.instance.tint[0] = params.outlineColor.x;
+		draw.instance.tint[1] = params.outlineColor.y;
+		draw.instance.tint[2] = params.outlineColor.z;
+		draw.instance.emissive = Saturatef(params.outline);
+		outlineQueue.push_back(draw);
+	}
 }
 
 void Renderer::DrawModel(int id, const Vec3& pos, float yaw, const Vec3& scale, const DrawParams& params)
@@ -1037,10 +1465,11 @@ void Renderer::DrawShadow(const Vec3& pos, float radius)
 	Instance instance = {};
 	for (int i = 0; i < 16; ++i) instance.model[i] = model.m[i];
 	instance.tint[0] = instance.tint[1] = instance.tint[2] = 1.0f;
+	instance.boneBase = -1.0f;
 	discQueue.push_back(instance);
 }
 
-void Renderer::DrawDecal(const Vec3& pos, float yaw, float sizeX, float sizeZ, const Vec3& color, float strength)
+void Renderer::DrawDecal(const Vec3& pos, float yaw, float sizeX, float sizeZ, const Vec3& color, float strength, float ring)
 {
 	if (shadowPass || MODEL_SHADOW >= (int)meshes.size() || strength <= 0.001f) return;
 
@@ -1053,6 +1482,8 @@ void Renderer::DrawDecal(const Vec3& pos, float yaw, float sizeX, float sizeZ, c
 	instance.tint[1] = color.y;
 	instance.tint[2] = color.z;
 	instance.emissive = strength;
+	instance.flash = ring;
+	instance.boneBase = -1.0f;
 	discQueue.push_back(instance);
 }
 
@@ -1073,54 +1504,104 @@ void Renderer::FlushModels()
 	instanceData.insert(instanceData.end(), discQueue.begin(), discQueue.end());
 	discQueue.clear();
 
-	if (instanceData.empty()) return;
+	if (instanceData.empty() && surfaceQueue.empty() && mistQueue.empty())
+	{
+		boneData.clear();
+		return;
+	}
+
+	// This pass's poses go up once; every rigged instance reads its own rows from them.
+	if (!boneData.empty())
+	{
+		glBindBuffer(GL_TEXTURE_BUFFER, boneBuffer);
+		GLsizeiptr boneBytes = (GLsizeiptr)(boneData.size() * sizeof(float));
+		if (boneBytes > boneCapacity) boneCapacity = boneBytes * 2;
+		glBufferData(GL_TEXTURE_BUFFER, boneCapacity, NULL, GL_STREAM_DRAW);
+		glBufferSubData(GL_TEXTURE_BUFFER, 0, boneBytes, &boneData[0]);
+		glBindBuffer(GL_TEXTURE_BUFFER, 0);
+		glActiveTexture(GL_TEXTURE0 + kUnitBones);
+		glBindTexture(GL_TEXTURE_BUFFER, boneTex);
+		glTexBuffer(GL_TEXTURE_BUFFER, GL_RGBA32F, boneBuffer);
+		glActiveTexture(GL_TEXTURE0);
+		boneData.clear();
+	}
 
 	Mat4 identity;
-	if (shadowPass)
+	if (!instanceData.empty())
 	{
-		glUseProgram(shadowShader);
-		glUniformMatrix4fv(shadow.model, 1, GL_FALSE, identity.m);
-	}
-	else
-	{
-		BindLit(identity, 0);
+		if (shadowPass)
+		{
+			glUseProgram(shadowShader);
+			glUniformMatrix4fv(shadow.model, 1, GL_FALSE, identity.m);
+		}
+		else
+		{
+			BindLit(identity, 0);
+		}
+
+		glBindBuffer(GL_ARRAY_BUFFER, vboInstances);
+		// Grow the buffer rarely and orphan it every flush: a fresh allocation per flush made the driver
+		// reallocate, and writing into storage the GPU still reads would make it wait.
+		GLsizeiptr bytes = (GLsizeiptr)(instanceData.size() * sizeof(Instance));
+		if (bytes > instanceCapacity) instanceCapacity = bytes * 2;
+		glBufferData(GL_ARRAY_BUFFER, instanceCapacity, NULL, GL_STREAM_DRAW);
+		glBufferSubData(GL_ARRAY_BUFFER, 0, bytes, &instanceData[0]);
+
+		SetInstanceArrays(true);
+		for (size_t id = 0; id < meshes.size(); ++id)
+			DrawInstances((int)id, first[id], first[id + 1] - first[id]);
+		SetInstanceArrays(false);
 	}
 
-	glBindBuffer(GL_ARRAY_BUFFER, vboInstances);
-	// Grow the buffer rarely and orphan it every flush: a fresh allocation per flush made the driver
-	// reallocate, and writing into storage the GPU still reads would make it wait.
-	GLsizeiptr bytes = (GLsizeiptr)(instanceData.size() * sizeof(Instance));
-	if (bytes > instanceCapacity) instanceCapacity = bytes * 2;
-	glBufferData(GL_ARRAY_BUFFER, instanceCapacity, NULL, GL_STREAM_DRAW);
-	glBufferSubData(GL_ARRAY_BUFFER, 0, bytes, &instanceData[0]);
-
-	for (GLuint loc = 4; loc <= 9; ++loc)
-	{
-		glEnableVertexAttribArray(loc);
-		glVertexAttribDivisor(loc, 1);
-	}
-
-	for (size_t id = 0; id < meshes.size(); ++id)
-		DrawInstances((int)id, first[id], first[id + 1] - first[id]);
+	// The models are in the depth buffer now, so the ground shader only runs where the ground still shows.
+	for (size_t i = 0; i < surfaceQueue.size(); ++i)
+		DrawSurface(surfaceQueue[i]);
+	surfaceQueue.clear();
 
 	// Blob shadows go last: blended over the ground and the models, writing no depth.
 	if (discFirst < (int)instanceData.size())
 	{
-		glUniform1i(lit.mode, 3);
+		BindLit(identity, 3);
+		SetInstanceArrays(true);
 		glDepthMask(GL_FALSE);
 		DrawInstances(MODEL_SHADOW, discFirst, (int)instanceData.size() - discFirst);
 		glDepthMask(GL_TRUE);
+		SetInstanceArrays(false);
 	}
 
-	for (GLuint loc = 4; loc <= 9; ++loc)
+	// Mist on the water last of all: blended over everything under it, writing no depth.
+	if (!mistQueue.empty())
 	{
-		glVertexAttribDivisor(loc, 0);
-		glDisableVertexAttribArray(loc);
+		glDepthMask(GL_FALSE);
+		for (size_t i = 0; i < mistQueue.size(); ++i)
+			DrawSurface(mistQueue[i]);
+		glDepthMask(GL_TRUE);
+		mistQueue.clear();
 	}
-	glDisableVertexAttribArray(0);
-	glDisableVertexAttribArray(1);
-	glDisableVertexAttribArray(2);
-	glDisableVertexAttribArray(3);
+
+	for (GLuint loc = 0; loc <= 3; ++loc)
+		glDisableVertexAttribArray(loc);
+	for (GLuint loc = 11; loc <= 14; ++loc)
+		glDisableVertexAttribArray(loc);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+}
+
+void Renderer::SetInstanceArrays(bool on)
+{
+	// Off, the instance locations read the constants BindLit sets; on, they step once per instance.
+	for (GLuint loc = 4; loc <= 10; ++loc)
+	{
+		if (on)
+		{
+			glEnableVertexAttribArray(loc);
+			glVertexAttribDivisor(loc, 1);
+		}
+		else
+		{
+			glVertexAttribDivisor(loc, 0);
+			glDisableVertexAttribArray(loc);
+		}
+	}
 }
 
 void Renderer::DrawInstances(int mesh, int start, int count)
@@ -1136,8 +1617,13 @@ void Renderer::DrawInstances(int mesh, int start, int count)
 		glVertexAttribPointer(4 + c, 4, GL_FLOAT, GL_FALSE, stride, (void*)(base + sizeof(float) * 4 * c));
 	glVertexAttribPointer(8, 4, GL_FLOAT, GL_FALSE, stride, (void*)(base + sizeof(float) * 16));
 	glVertexAttribPointer(9, 4, GL_FLOAT, GL_FALSE, stride, (void*)(base + sizeof(float) * 20));
+	glVertexAttribPointer(10, 4, GL_FLOAT, GL_FALSE, stride, (void*)(base + sizeof(float) * 24));
 
-	glDrawArraysInstanced(GL_TRIANGLES, 0, meshes[mesh].count, count);
+	const GpuMesh& m = meshes[mesh];
+	if (m.asset)
+		glDrawElementsInstanced(GL_TRIANGLES, m.count, m.index32 ? GL_UNSIGNED_INT : GL_UNSIGNED_SHORT, (void*)0, count);
+	else
+		glDrawArraysInstanced(GL_TRIANGLES, 0, m.count, count);
 	++drawCalls;
 }
 
@@ -1145,7 +1631,78 @@ void Renderer::DrawGround(const Vec3& center, float extent, const GroundParams& 
 {
 	if (shadowPass) return;
 
-	Mat4 model = Mul(MatTranslate(Vec3(center.x, 0.0f, center.z)), MatScale(Vec3(extent, 1.0f, extent)));
+	Surface s;
+	s.mode = 1;
+	s.center = center;
+	s.sizeX = extent;
+	s.sizeZ = extent;
+	s.ground = params;
+	surfaceQueue.push_back(s);
+}
+
+void Renderer::DrawWater(const Vec3& center, float yaw, float sizeX, float sizeZ)
+{
+	if (shadowPass) return;
+
+	Surface s;
+	s.mode = 2;
+	s.center = center;
+	s.yaw = yaw;
+	s.sizeX = sizeX;
+	s.sizeZ = sizeZ;
+	surfaceQueue.push_back(s);
+}
+
+void Renderer::DrawWaterMist(const Vec3& center, float yaw, float sizeX, float sizeZ)
+{
+	if (shadowPass) return;
+
+	// Three thin sheets at knee, waist and chest height read as a layer with depth from the slanted view, and
+	// sit at the right depth against the reeds and whoever wades past. Wider than the water, so the mist can
+	// spill over its edge; Lit.fs fades it out before the sheet ends.
+	const float heights[3] = { 0.15f, 0.42f, 0.78f };
+	for (int i = 0; i < 3; ++i)
+	{
+		Surface s;
+		s.mode = 4;
+		s.center = Vec3(center.x, heights[i], center.z);
+		s.yaw = yaw;
+		s.sizeX = sizeX * 1.5f;
+		s.sizeZ = sizeZ * 1.5f;
+		mistQueue.push_back(s);
+	}
+}
+
+void Renderer::OutlineMesh(int mesh, const Mat4& model, const Vec3& color, float strength)
+{
+	if (shadowPass || strength <= 0.0f || mesh >= (int)meshes.size()) return;
+
+	OutlineDraw draw;
+	draw.mesh = mesh;
+	Instance& instance = draw.instance;
+	instance = Instance();
+	for (int i = 0; i < 16; ++i) instance.model[i] = model.m[i];
+	instance.tint[0] = color.x;
+	instance.tint[1] = color.y;
+	instance.tint[2] = color.z;
+	instance.emissive = Saturatef(strength);
+	instance.boneBase = -1.0f;
+	outlineQueue.push_back(draw);
+}
+
+void Renderer::DrawSurface(const Surface& s)
+{
+	if (s.mode == 2 || s.mode == 4)
+	{
+		Mat4 model = Mul(Mul(MatTranslate(s.center), MatRotateY(s.yaw)), MatScale(Vec3(s.sizeX, 1.0f, s.sizeZ)));
+		BindLit(model, s.mode);
+		DrawMesh(MODEL_WATER);
+		return;
+	}
+
+	const Vec3& center = s.center;
+	const GroundParams& params = s.ground;
+	Mat4 model = Mul(MatTranslate(Vec3(center.x, 0.0f, center.z)), MatScale(Vec3(s.sizeX, 1.0f, s.sizeZ)));
 	BindLit(model, 1);
 
 	glUniform1f(lit.stage, params.stage);
@@ -1154,17 +1711,22 @@ void Renderer::DrawGround(const Vec3& center, float extent, const GroundParams& 
 	glUniform1f(lit.chunkSize, params.chunkSize);
 	glUniform3f(lit.damp, params.dampCenter.x, params.dampCenter.z, params.dampStrength);
 	glUniform1f(lit.road, params.road);
+	glUniform1f(lit.city, params.city);
+
+	glUniform1f(lit.groundTex, groundAlbedo ? 1.0f : 0.0f);
+	if (groundAlbedo)
+	{
+		const GLuint arrays[3] = { groundAlbedo, groundNormal, groundHeight };
+		for (int i = 0; i < 3; ++i)
+		{
+			glActiveTexture(GL_TEXTURE0 + kUnitGroundAlbedo + i);
+			glBindTexture(GL_TEXTURE_2D_ARRAY, arrays[i]);
+		}
+		glActiveTexture(GL_TEXTURE0);
+	}
 
 	DrawMesh(MODEL_GROUND);
-}
-
-void Renderer::DrawWater(const Vec3& center, float sizeX, float sizeZ)
-{
-	if (shadowPass) return;
-
-	Mat4 model = Mul(MatTranslate(center), MatScale(Vec3(sizeX, 1.0f, sizeZ)));
-	BindLit(model, 2);
-	DrawMesh(MODEL_GROUND);
+	glUniform1f(lit.groundTex, 0.0f);
 }
 
 void Renderer::DrawSpores(const Vec3& center, const Vec3& field, const Vec3& color, float densityScale, float size)
@@ -1210,7 +1772,11 @@ void Renderer::PlaceFireflyLights(const Vec3& center)
 		sz -= floorf(sz);
 		float sy = 0.15f + 0.7f * s[1] + sinf(time * 0.8f + r[2] * 6.283f) * 0.08f;
 
-		Vec3 pos(center.x + (sx - 0.5f) * kFireflyField.x, sy * kFireflyField.y, center.z + (sz - 0.5f) * kFireflyField.z);
+		float dx = sx * kFireflyField.x - center.x + kFireflyField.x * 0.5f;
+		float dz = sz * kFireflyField.z - center.z + kFireflyField.z * 0.5f;
+		dx -= floorf(dx / kFireflyField.x) * kFireflyField.x + kFireflyField.x * 0.5f;
+		dz -= floorf(dz / kFireflyField.z) * kFireflyField.z + kFireflyField.z * 0.5f;
+		Vec3 pos(center.x + dx, sy * kFireflyField.y, center.z + dz);
 		float dist = DistXZ(pos, fogOrigin);
 		if (dist > 16.0f) continue;
 
@@ -1362,6 +1928,16 @@ void Renderer::DrawRectPx(float x, float y, float w, float h, const Vec3& color,
 	DrawPixelQuad(x, y, w, h, params);
 }
 
+void Renderer::DrawPanelPx(float x, float y, float w, float h, int style, const Vec3& color, float alpha)
+{
+	// The styles follow the bar in Overlay.fs's modes.
+	OverlayParams params;
+	params.mode = 3 + style;
+	params.color = color;
+	params.alpha = alpha;
+	DrawPixelQuad(x, y, w, h, params);
+}
+
 void Renderer::DrawBarPx(float x, float y, float w, float h, float fill, const Vec3& low, const Vec3& high)
 {
 	OverlayParams params;
@@ -1392,11 +1968,72 @@ void Renderer::DrawFade(const Vec3& color, float alpha)
 	DrawOverlayQuad(-1.0f, -1.0f, 2.0f, 2.0f, params);
 }
 
-void Renderer::DrawTexts(int x, int y, const char* text, const Vec3& color, bool large)
+void Renderer::DrawMap(float x, float y, float w, float h, const MapParams& params)
 {
-	if (text == NULL || *text == 0) return;
+	if (mapShader == 0 || mapLoc.positionAttrib < 0 || w <= 0.0f || h <= 0.0f) return;
 
-	const int face = large ? 1 : 0;
+	// Text queued so far belongs under the paper.
+	FlushText();
+	glUseProgram(mapShader);
+
+	float ndcX = (x / (float)windowSizeX) * 2.0f - 1.0f;
+	float ndcY = 1.0f - ((y + h) / (float)windowSizeY) * 2.0f;
+	glUniform4f(mapLoc.rect, ndcX, ndcY, (w / (float)windowSizeX) * 2.0f, (h / (float)windowSizeY) * 2.0f);
+	glUniform2f(mapLoc.size, w, h);
+	glUniform4f(mapLoc.world, params.x0, params.z0, params.x1 - params.x0, params.z1 - params.z0);
+
+	float places[5 * 4];
+	for (int i = 0; i < 5; ++i)
+	{
+		places[i * 4 + 0] = params.places[i].x;
+		places[i * 4 + 1] = params.places[i].z;
+		places[i * 4 + 2] = params.focus == i ? 1.0f : 0.0f;
+		places[i * 4 + 3] = params.placeRead[i] ? 1.0f : 0.0f;
+	}
+	glUniform4fv(mapLoc.places, 5, places);
+	glUniform2f(mapLoc.road, params.roadStartZ, params.roadEndZ);
+	glUniform4f(mapLoc.reservoir, params.reservoirHalfX, params.reservoirHalfZ, params.reservoirYaw, params.reservoirDry);
+	glUniform4f(mapLoc.player, params.player.x, params.player.z, params.playerShown ? 1.0f : 0.0f, 0.0f);
+	glUniform1f(mapLoc.time, time);
+
+	glBindBuffer(GL_ARRAY_BUFFER, vboScreen);
+	glEnableVertexAttribArray(mapLoc.positionAttrib);
+	glVertexAttribPointer(mapLoc.positionAttrib, 3, GL_FLOAT, GL_FALSE, sizeof(float) * 3, 0);
+	glDrawArrays(GL_TRIANGLES, 0, 6);
+	++drawCalls;
+	glDisableVertexAttribArray(mapLoc.positionAttrib);
+}
+
+void Renderer::DrawTexts(int x, int y, const char* text, const Vec3& color, bool large, float alpha)
+{
+	QueueText(large ? 1 : 0, x, y, text, color, alpha);
+}
+
+int Renderer::TextWidth(const char* text, bool large)
+{
+	return FaceWidth(large ? 1 : 0, text);
+}
+
+void Renderer::DrawTitleText(int x, int y, const char* text, const Vec3& color, float reveal)
+{
+	// One title at a time: the face's whole queue is drawn with this reveal and box.
+	titleReveal = reveal;
+	titleBox[0] = (float)x;
+	titleBox[1] = (float)y - kTitlePixels * 0.82f;
+	titleBox[2] = (float)FaceWidth(kTitleFace, text);
+	titleBox[3] = kTitlePixels;
+	QueueText(kTitleFace, x, y, text, color, 1.0f);
+}
+
+int Renderer::TitleTextWidth(const char* text)
+{
+	return FaceWidth(kTitleFace, text);
+}
+
+void Renderer::QueueText(int face, int x, int y, const char* text, const Vec3& color, float alpha)
+{
+	if (text == NULL || *text == 0 || alpha <= 0.0f) return;
+
 	Font& font = fonts[face];
 	if (!font.IsLoaded()) return;
 
@@ -1414,10 +2051,10 @@ void Renderer::DrawTexts(int x, int y, const char* text, const Vec3& color, bool
 			float x1 = x0 + (float)g.w;
 			float y1 = y0 + (float)g.h;
 
-			TextVertex a = { x0, y0, g.u0, g.v0, color.x, color.y, color.z };
-			TextVertex b = { x1, y0, g.u1, g.v0, color.x, color.y, color.z };
-			TextVertex c = { x1, y1, g.u1, g.v1, color.x, color.y, color.z };
-			TextVertex d = { x0, y1, g.u0, g.v1, color.x, color.y, color.z };
+			TextVertex a = { x0, y0, g.u0, g.v0, color.x, color.y, color.z, alpha };
+			TextVertex b = { x1, y0, g.u1, g.v0, color.x, color.y, color.z, alpha };
+			TextVertex c = { x1, y1, g.u1, g.v1, color.x, color.y, color.z, alpha };
+			TextVertex d = { x0, y1, g.u0, g.v1, color.x, color.y, color.z, alpha };
 			queue.push_back(a);
 			queue.push_back(b);
 			queue.push_back(c);
@@ -1430,11 +2067,11 @@ void Renderer::DrawTexts(int x, int y, const char* text, const Vec3& color, bool
 	}
 }
 
-int Renderer::TextWidth(const char* text, bool large)
+int Renderer::FaceWidth(int face, const char* text)
 {
 	if (text == NULL) return 0;
 
-	Font& font = fonts[large ? 1 : 0];
+	Font& font = fonts[face];
 	if (!font.IsLoaded()) return 0;
 
 	float width = 0.0f;
@@ -1445,11 +2082,16 @@ int Renderer::TextWidth(const char* text, bool large)
 
 void Renderer::FlushText()
 {
-	if (textQueue[0].empty() && textQueue[1].empty()) return;
+	bool queued = false;
+	for (int face = 0; face < kFaceCount; ++face) queued = queued || !textQueue[face].empty();
+	if (!queued) return;
 
 	glUseProgram(textShader);
 	glUniform2f(textScreen, (float)windowSizeX, (float)windowSizeY);
 	glUniform1i(textAtlas, 0);
+	glUniform1f(textTime, time);
+	glUniform1f(textReveal, titleReveal);
+	glUniform4f(textBox, titleBox[0], titleBox[1], titleBox[2], titleBox[3]);
 	glActiveTexture(GL_TEXTURE0);
 
 	const GLsizei stride = (GLsizei)sizeof(TextVertex);
@@ -1458,15 +2100,16 @@ void Renderer::FlushText()
 	glEnableVertexAttribArray(1);
 	glEnableVertexAttribArray(2);
 
-	for (int face = 0; face < 2; ++face)
+	for (int face = 0; face < kFaceCount; ++face)
 	{
 		std::vector<TextVertex>& queue = textQueue[face];
 		if (queue.empty()) continue;
 
+		glUniform1i(textMode, face == kTitleFace ? 1 : 0);
 		glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(queue.size() * sizeof(TextVertex)), &queue[0], GL_STREAM_DRAW);
 		glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, stride, (void*)0);
 		glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 2));
-		glVertexAttribPointer(2, 3, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 4));
+		glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, stride, (void*)(sizeof(float) * 4));
 
 		glBindTexture(GL_TEXTURE_2D, fonts[face].Texture());
 		glDrawArrays(GL_TRIANGLES, 0, (GLsizei)queue.size());

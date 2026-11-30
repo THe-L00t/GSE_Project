@@ -1,6 +1,6 @@
 #version 330
 
-// Mode 0: model. Mode 1: procedural ground. Mode 2: reservoir water. Mode 3: blob shadow.
+// Mode 0: model. Mode 1: procedural ground. Mode 2: pond water. Mode 3: blob shadow. Mode 4: mist on the pond.
 
 #include "Env.glsl"
 
@@ -14,6 +14,23 @@ in float v_Emissive;
 in float v_Flash;
 in float v_Dissolve;
 in float v_Cutaway;
+in vec2  v_UV;
+in vec4  v_Tangent;
+in float v_MossMask;
+in float v_MossGrowth;
+in float v_Foliage;
+
+// Blender-made models: x = 1 when textured, y = specular strength, z = glow strength.
+uniform vec4      u_Material;
+uniform sampler2D u_Albedo;
+uniform sampler2D u_NormalMap;
+uniform sampler2D u_Mask;           // r occlusion, g roughness, b glow
+
+// Ground layers made in Blender: 0 grass, 1 moss, 2 dirt, 3 concrete, 4 forest floor.
+uniform float          u_GroundTex;
+uniform sampler2DArray u_GroundAlbedo;
+uniform sampler2DArray u_GroundNormal;
+uniform sampler2DArray u_GroundHeight;
 
 uniform int   u_Mode;
 uniform vec3  u_FogOrigin;      // camera target; fog thickens away from it
@@ -26,6 +43,7 @@ uniform vec2  u_ChunkCenter;
 uniform float u_ChunkSize;      // zero turns neighbour blending off
 uniform vec3  u_Damp;           // x, z, strength
 uniform float u_Road;           // 1 near the village; the road wears away to 0 far out
+uniform float u_City;           // 1 on Route 32, where the old town may still stand
 
 const int kMaxLights = 8;
 uniform int   u_LightCount;
@@ -38,6 +56,9 @@ uniform int   u_GlowCount;
 uniform vec4  u_GlowPos[kMaxGlows];
 
 uniform vec4  u_Cutaway;        // player's feet xyz, w how open the view through occluders is
+
+uniform vec4  u_Shore;          // the level's pond: centre x, z and half sizes x, z; zero sizes when there is none
+uniform vec4  u_ShoreShape;     // its turn, the width of mud it has drawn back from, how thick its mist lies
 
 uniform vec4  u_TorchPos;       // xyz, w = 1 while the torch is lit
 uniform vec3  u_TorchDir;
@@ -67,6 +88,23 @@ float valueNoise(vec2 p)
 	return texture(u_Noise, (i + f + 0.5) / 256.0).r;
 }
 
+// Rings spreading from raindrops: one drop per cell at its own moment, kept inside its cell so a single
+// lookup is enough. xy tilts the normal outward from the drop, z is how bright the ring is.
+vec3 Raindrops(vec2 p, float rate)
+{
+	vec2 cell = floor(p);
+	float h = hash21(cell);
+	float h2 = hash21(cell + 17.31);
+	float cycle = u_Time * rate + h * 7.0;
+	float phase = fract(cycle);
+	float live = step(hash21(cell + floor(cycle) * 3.7), 0.6);   // not every cell gets a drop each round
+
+	vec2 d = fract(p) - (0.3 + 0.4 * vec2(h, h2));
+	float r = length(d);
+	float ring = (1.0 - smoothstep(0.0, 0.04, abs(r - phase * 0.3))) * (1.0 - phase) * live;
+	return vec3(d / max(r, 0.001) * ring, ring);
+}
+
 float fbm(vec2 p)
 {
 	float v = 0.0;
@@ -80,10 +118,68 @@ float fbm(vec2 p)
 	return v;
 }
 
+// How far a pond's edge reaches at an angle around its middle. Must match PondRadius in Mesh.h.
+float PondRadius(float a)
+{
+	return 1.0 + 0.10 * sin(2.0 * a + 0.8) + 0.07 * sin(3.0 * a + 2.1) + 0.04 * sin(5.0 * a + 4.0);
+}
+
+// Signed distance in metres from the pond's shore, negative over the water. Must match PondShore in Mesh.h.
+float PondShore(vec2 p)
+{
+	if (u_Shore.z <= 0.0) return 1e4;
+	vec2 d = p - u_Shore.xy;
+	float c = cos(u_ShoreShape.x);
+	float s = sin(u_ShoreShape.x);
+	vec2 l = vec2(c * d.x - s * d.y, s * d.x + c * d.y);
+	vec2 q = l / u_Shore.zw;
+	float rho = length(q);
+	if (rho < 1e-4) return -min(u_Shore.z, u_Shore.w);
+	float a = atan(q.y, q.x);
+	float r = PondRadius(a);
+	float slope = (0.20 * cos(2.0 * a + 0.8) + 0.21 * cos(3.0 * a + 2.1) + 0.20 * cos(5.0 * a + 4.0)) / r;
+	return length(l) / rho * (rho - r) / sqrt(1.0 + slope * slope);
+}
+
+// Dried mud splits into plates: how far a point is from the nearest crack between random cells.
+float MudCracks(vec2 p)
+{
+	vec2 cell = floor(p);
+	vec2 f = fract(p);
+	float first = 8.0;
+	float second = 8.0;
+	for (int y = -1; y <= 1; ++y)
+	{
+		for (int x = -1; x <= 1; ++x)
+		{
+			vec2 o = vec2(float(x), float(y));
+			vec2 seed = o + 0.1 + 0.8 * vec2(hash21(cell + o), hash21(cell + o + 31.7));
+			float d = length(seed - f);
+			if (d < first)
+			{
+				second = first;
+				first = d;
+			}
+			else if (d < second)
+			{
+				second = d;
+			}
+		}
+	}
+	return second - first;
+}
+
 // The dirt road winds gently along +Z. Echoed by RoadCenter() in ChunkMap.h.
 float roadCenter(float z)
 {
 	return sin(z * 0.05) * 3.0;
+}
+
+// How much of the old town still stands: whole around the start of Route 32, gone four chunks out.
+// Echoed by UrbanAt() in ChunkMap.h, as are the street widths below.
+float urbanAt(vec2 p)
+{
+	return 1.0 - smoothstep(30.0, 90.0, max(abs(p.x), abs(p.y)));
 }
 
 // Both sides of a chunk border meet at the average of the two stages, so there is no seam.
@@ -169,6 +265,19 @@ float CutawayMask(vec3 pos)
 	// Only what is nearer the eye than the player can hide them.
 	if (dot(pos - (a + b) * 0.5, toEye) < 0.2) return 0.0;
 
+	// Before marching, the ray's true closest pass in closed form (the distance to the capsule's axis is
+	// convex along the ray). The march can only find a pass as close or farther, so where even the true one
+	// misses the soft edge, the mask is zero and the march is skipped: it runs only in and around the hole.
+	vec3 dir = -toEye;
+	vec3 ab = b - a;
+	vec3 w = pos - a;
+	float abab = dot(ab, ab);
+	float abDir = dot(ab, dir);
+	float u = clamp((dot(w, ab) - abDir * dot(w, dir)) / max(abab - abDir * abDir, 1e-5), 0.0, 1.0);
+	float s = max(dot(ab * u - w, dir), 0.0);
+	u = clamp(dot(w + dir * s, ab) / abab, 0.0, 1.0);
+	if (length(w + dir * s - ab * u) - kCutRadius > 0.36) return 0.0;
+
 	float t = 0.0;
 	float closest = 1e3;
 	for (int i = 0; i < 32; ++i)
@@ -225,10 +334,35 @@ void main()
 		float r = length(v_Local.xz) * 2.0;
 		// With real shadows the blob only needs to add a soft contact darkening.
 		// Footprints use the same disc, with their own colour and strength and a firmer edge.
+		// A decal with a ring width draws only a band at its rim, for the light that spreads from a level-up.
 		bool print = v_Emissive > 0.0;
 		float strength = print ? v_Emissive : mix(0.38, 0.22, u_ShadowOn);
 		float alpha = (1.0 - smoothstep(print ? 0.55 : 0.3, 1.0, r)) * strength * (1.0 - fog);
+		if (v_Flash > 0.0)
+			alpha = (1.0 - smoothstep(0.0, v_Flash, abs(r - 1.0 + v_Flash))) * strength * (1.0 - fog);
 		FragColor = vec4(print ? v_Tint : vec3(0.0), alpha);
+		return;
+	}
+
+	if (u_Mode == 4)
+	{
+		// Mist lying low on the pond, in three thin sheets: drifting wisps, thickest over the water and thinning
+		// off its edge before the sheet ends, thinner the higher the sheet, heaviest at dawn and by night. It
+		// takes the sky's light and the lamps', and never glows of itself.
+		vec2 p = v_WorldPos.xz;
+		float sd = PondShore(p);
+		float layer = v_WorldPos.y;
+		vec2 drift = vec2(u_Time * 0.11, u_Time * 0.04) * (1.0 + layer);
+		float wisp = smoothstep(0.30, 0.75, fbm(p * 0.16 + drift + vec2(layer * 7.0, -layer * 5.0)));
+		float over = 1.0 - smoothstep(-1.5, 1.0, sd);
+		float lift = mix(1.0, 0.35, smoothstep(0.1, 0.8, layer));
+		float dark = 1.0 - smoothstep(0.05, 0.45, env.sunDir.y);
+		float alpha = wisp * over * lift * u_ShoreShape.z * (0.45 + 0.55 * dark) * 0.4 * (1.0 - 0.7 * fog);
+
+		vec3 up = vec3(0.0, 1.0, 0.0);
+		vec3 lit = env.skyColor * 0.55 + env.sunColor * 0.35 * CloudShade(p) + PointLights(v_WorldPos, up) * 0.6;
+		vec3 mistColor = env.fogColor * 0.7 + env.skyColor * 0.5 + lit * 0.45;
+		FragColor = vec4(mix(mistColor, env.fogColor, fog), alpha);
 		return;
 	}
 
@@ -258,6 +392,38 @@ void main()
 	float emissive = v_Emissive + v_Glow;
 	float gloss = 0.0;
 	vec3 reflected = vec3(0.0);     // what still water mirrors, added after the lighting
+	bool textured = u_Mode == 0 && u_Material.x > 0.5;
+	float texAo = 1.0;
+	float rough = 1.0;
+
+	if (textured)
+	{
+		vec3 albedo = texture(u_Albedo, v_UV).rgb;
+		vec3 maskTex = texture(u_Mask, v_UV).rgb;
+		vec3 nt = texture(u_NormalMap, v_UV).rgb * 2.0 - 1.0;
+		vec3 t = normalize(v_Tangent.xyz - n * dot(n, v_Tangent.xyz));
+		vec3 b = cross(n, t) * v_Tangent.w;
+		n = normalize(t * nt.x + b * nt.y + n * max(nt.z, 0.05));
+
+		base = albedo * v_Color * v_Tint;
+		texAo = maskTex.r;
+		rough = maskTex.g;
+		// Glow is painted into the mask and breathes with a pulse; the instance's own glow (a windup's tell,
+		// a relic's glint) lifts the whole model only a little, so the painted lights stay the brightest.
+		emissive = maskTex.b * u_Material.z * (0.75 + 2.5 * v_Glow) + v_Glow * 0.6 * (1.0 - maskTex.b) + v_Emissive * 0.35;
+
+		// The world taking back what was made: moss spreads first where the model was painted to take it.
+		if (v_MossGrowth > 0.001)
+		{
+			float speck = valueNoise(v_WorldPos.xz * 2.3 + v_WorldPos.y * 1.7);
+			float cover = smoothstep(1.0 - v_MossGrowth - 0.06, 1.0 - v_MossGrowth + 0.06, v_MossMask * 0.75 + speck * 0.3);
+			cover *= smoothstep(-0.35, 0.3, n.y);
+			vec3 mossColor = mix(vec3(0.17, 0.29, 0.19), vec3(0.31, 0.45, 0.27), valueNoise(v_WorldPos.xz * 7.0 + v_WorldPos.y * 3.0));
+			base = mix(base, mossColor * v_Tint, cover * 0.92);
+			rough = mix(rough, 1.0, cover);
+			emissive += cover * v_Glow * 0.3;
+		}
+	}
 
 	if (u_Mode == 1)
 	{
@@ -274,14 +440,159 @@ void main()
 		vec3 forest   = vec3(0.13, 0.22, 0.15);
 
 		float road = (1.0 - smoothstep(1.9, 3.2, abs(p.x - roadCenter(p.y)))) * (1.0 - overgrowth * 0.6) * u_Road;
-		vec3 soil = mix(grass, moss, smoothstep(0.35 - overgrowth * 0.3, 0.75 - overgrowth * 0.3, patchMask));
-		vec3 track = mix(dirt, concrete, smoothstep(0.4, 0.7, grain) * (1.0 - overgrowth));
-
-		base = mix(soil, track, road * 0.85);
+		float toMoss = smoothstep(0.35 - overgrowth * 0.3, 0.75 - overgrowth * 0.3, patchMask);
+		float toConcrete = smoothstep(0.4, 0.7, grain) * (1.0 - overgrowth);
+		float onRoad = road * 0.85;
 		// Moss creeping over the road: the land is already turning.
-		base = mix(base, moss, road * smoothstep(0.55 - overgrowth * 0.4, 0.85, patchMask) * 0.55);
-		base = mix(base, forest, smoothstep(0.55, 1.0, overgrowth) * 0.5 * patchMask);
-		base *= 0.85 + 0.30 * grain;
+		float mossOver = road * smoothstep(0.55 - overgrowth * 0.4, 0.85, patchMask) * 0.55;
+		float toForest = smoothstep(0.55, 1.0, overgrowth) * 0.5 * patchMask;
+
+		// The old town: asphalt streets, pavements and paved lots, with nature breaking through as it thins out.
+		// Cross streets run along the chunk borders; every other one is wide, with pavements and a crossing.
+		float urban = u_City * urbanAt(p);
+		float pave = 0.0;
+		float asphalt = 0.0;
+		float kerb = 0.0;
+		float slabs = 0.0;
+		float yellowPaint = 0.0;
+		float whitePaint = 0.0;
+		float stain = 0.0;
+		if (urban > 0.001)
+		{
+			float dx = abs(p.x - roadCenter(p.y));
+			float k = floor((p.y - 12.0) / 24.0 + 0.5);
+			float dz = abs(p.y - (k * 24.0 + 12.0));
+			bool wide = mod(k, 2.0) < 0.5;
+			float sideHalf = wide ? 2.6 : 1.6;
+
+			float breakAt = 0.42 + 0.30 * urban - 0.15 * overgrowth;
+			float breach = smoothstep(breakAt, breakAt + 0.10, fbm(p * 0.21 + 3.0));
+			pave = smoothstep(0.05, 0.35, urban) * (1.0 - breach);
+			stain = smoothstep(0.62 - overgrowth * 0.3, 0.9, patchMask) * 0.5;
+
+			float mainAsphalt = 1.0 - smoothstep(3.5, 3.7, dx);
+			float sideAsphalt = 1.0 - smoothstep(sideHalf - 0.1, sideHalf + 0.1, dz);
+			asphalt = max(mainAsphalt, sideAsphalt);
+			float mainWalk = 1.0 - smoothstep(5.9, 6.1, dx);
+			float sideWalk = wide ? 1.0 - smoothstep(3.7, 3.9, dz) : 0.0;
+			float walk = max(mainWalk, sideWalk) * (1.0 - asphalt);
+			kerb = walk * max(1.0 - smoothstep(0.05, 0.2, dx - 3.6), wide ? 1.0 - smoothstep(0.05, 0.2, dz - sideHalf) : 0.0);
+			vec2 cell = abs(fract(p * 2.0) - 0.5);
+			slabs = walk * smoothstep(0.42, 0.48, max(cell.x, cell.y));
+
+			// Worn paint: the centre line and edge lines of the road, a zebra crossing at each wide street,
+			// and a dashed line down the wide streets.
+			float wear = smoothstep(0.25, 0.65, valueNoise(p * 1.3 + 9.0)) * (1.0 - stain);
+			float open = 1.0 - sideAsphalt;
+			yellowPaint = (1.0 - smoothstep(0.04, 0.07, abs(dx - 0.12))) * open * mainAsphalt;
+			whitePaint = (1.0 - smoothstep(0.04, 0.07, abs(dx - 3.25))) * open;
+			if (wide)
+			{
+				float band = step(sideHalf + 0.8, dz) * step(dz, sideHalf + 3.8) * step(dx, 3.3);
+				whitePaint = max(whitePaint, band * step(0.5, fract((p.x - roadCenter(p.y)) / 0.9)));
+				whitePaint = max(whitePaint, (1.0 - smoothstep(0.04, 0.07, dz)) * step(0.5, fract(p.x / 3.0)) * step(4.0, dx));
+			}
+			yellowPaint *= wear;
+			whitePaint *= wear;
+		}
+
+		if (u_GroundTex > 0.5)
+		{
+			// The same mix as the painted ground below, as weights over the Blender layers, sharpened by
+			// each layer's height so moss fills the gaps between stones instead of fading over them.
+			float w[5];
+			float keep = (1.0 - mossOver) * (1.0 - toForest);
+			w[0] = (1.0 - toMoss) * (1.0 - onRoad) * keep;
+			w[1] = toMoss * (1.0 - onRoad) * keep + mossOver * (1.0 - toForest);
+			w[2] = onRoad * (1.0 - toConcrete) * keep;
+			w[3] = onRoad * toConcrete * keep;
+			w[4] = toForest;
+
+			// The town paves over all of it, its paving stained with moss.
+			for (int i = 0; i < 5; ++i)
+				w[i] *= 1.0 - pave;
+			w[3] += pave * (1.0 - stain);
+			w[1] += pave * stain;
+
+			vec2 uv = vec2(p.x, -p.y) * 0.22;
+			float top = 0.0;
+			float h[5];
+			for (int i = 0; i < 5; ++i)
+			{
+				h[i] = texture(u_GroundHeight, vec3(uv, float(i))).r;
+				top = max(top, w[i] + h[i] * 0.5);
+			}
+			float total = 0.0;
+			for (int i = 0; i < 5; ++i)
+			{
+				w[i] = max(w[i] + h[i] * 0.5 - (top - 0.22), 0.0);
+				total += w[i];
+			}
+
+			vec3 albedoSum = vec3(0.0);
+			vec3 normalSum = vec3(0.0);
+			// Every layer is read even at zero weight: a branch per pixel would break the mipmap lookup.
+			for (int i = 0; i < 5; ++i)
+			{
+				float wi = w[i] / max(total, 1e-4);
+				albedoSum += texture(u_GroundAlbedo, vec3(uv, float(i))).rgb * wi;
+				normalSum += (texture(u_GroundNormal, vec3(uv, float(i))).rgb * 2.0 - 1.0) * wi;
+			}
+			base = albedoSum;
+			// Images load top row first, so the baked +v runs toward +z here while u runs along +x.
+			vec3 nt = normalize(normalSum + vec3(0.0, 0.0, 1e-4));
+			n = normalize(vec3(nt.x, nt.z, nt.y));
+			base *= 0.9 + 0.2 * grain;
+		}
+		else
+		{
+			vec3 soil = mix(grass, moss, toMoss);
+			vec3 track = mix(dirt, concrete, toConcrete);
+			base = mix(soil, track, onRoad);
+			base = mix(base, moss, mossOver);
+			base = mix(base, forest, toForest);
+			base = mix(base, mix(concrete, moss, stain), pave);
+			base *= 0.85 + 0.30 * grain;
+		}
+
+		// Asphalt is the paving darkened; pavements get their slabs and kerbs; the markings are worn paint.
+		base = mix(base, base * vec3(0.42, 0.44, 0.48), asphalt * pave * (1.0 - stain));
+		base *= 1.0 - slabs * pave * 0.22;
+		base = mix(base, base * 1.30 + vec3(0.03), kerb * pave);
+		base = mix(base, vec3(0.66, 0.55, 0.24), yellowPaint * pave);
+		base = mix(base, vec3(0.70, 0.70, 0.66), whitePaint * pave);
+		road = max(road, pave);
+
+		// Where the pond has drawn back in the drought: mud, wet and dark at the water, drying paler outward and
+		// split into plates that grow as it dries, with faint lines where the water stood a while on its way
+		// down and a pale crust along the old waterline. Grass takes the outer edge back in patches. Past it,
+		// low ground near water reads damp.
+		float mudGloss = 0.0;
+		float dryWidth = u_ShoreShape.y;
+		if (u_Shore.z > 0.0 && distance(p, u_Shore.xy) < max(u_Shore.z, u_Shore.w) * 1.25 + dryWidth + 7.0)
+		{
+			float sd = PondShore(p);
+			float reach = dryWidth + (valueNoise(p * 0.7 + 23.0) - 0.5) * 1.2;
+			float band = (1.0 - smoothstep(reach - 0.35, reach + 0.35, sd)) * step(-0.6, sd);
+			band *= 1.0 - smoothstep(0.55, 0.8, valueNoise(p * 1.7 + 5.0)) * smoothstep(reach - 1.2, reach, sd);
+			float wet = 1.0 - smoothstep(0.0, 0.8, sd);
+			float drying = smoothstep(0.2, max(dryWidth, 0.6), sd);
+
+			vec3 mud = mix(vec3(0.20, 0.17, 0.13), vec3(0.47, 0.41, 0.33), drying) * (0.92 + 0.16 * grain);
+			float crack = 1.0 - smoothstep(0.02, 0.07 + 0.03 * drying, MudCracks(p * mix(2.6, 1.3, drying)));
+			mud = mix(mud, mud * 0.45, crack * smoothstep(0.1, 0.5, drying));
+			float wander = (valueNoise(p * 1.1 + 41.0) - 0.5) * 0.25;
+			float stood = (1.0 - smoothstep(0.03, 0.12, abs(sd + wander - dryWidth * 0.4)))
+						+ (1.0 - smoothstep(0.03, 0.12, abs(sd + wander - dryWidth * 0.75)));
+			mud = mix(mud, vec3(0.58, 0.54, 0.46), clamp(stood, 0.0, 1.0) * 0.3 * step(1.0, dryWidth));
+			mud = mix(mud, vec3(0.66, 0.62, 0.54), (1.0 - smoothstep(0.0, 0.2, abs(sd - reach + 0.3))) * 0.35);
+
+			base = mix(base, mud, band);
+			n = normalize(mix(n, vec3(0.0, 1.0, 0.0), band * 0.6));
+			road = max(road, band);
+			mudGloss = wet * band * 0.6;
+			base *= 1.0 - 0.12 * (1.0 - smoothstep(reach, reach + 6.0, sd)) * (1.0 - band);
+		}
 
 		// Fine detail: grass tufts off the road, pebbles and cracks on it.
 		float tuft = valueNoise(p * vec2(4.1, 1.3)) * valueNoise(p * vec2(1.2, 3.7));
@@ -315,7 +626,17 @@ void main()
 			float puddle = smoothstep(0.62, 0.78, valueNoise(p * 0.45 + 3.0)) * u_Weather.w;
 			base *= 1.0 - 0.25 * u_Weather.w - 0.20 * puddle;
 			gloss = puddle * 0.8;
+
+			// While it is still raining the puddles are stippled with spreading rings that catch the sun.
+			if (u_Weather.x > 0.02 && puddle > 0.02)
+			{
+				vec3 drop = Raindrops(p * 2.2, 1.1) + Raindrops(p * 2.2 + 0.5, 1.37);
+				float wet = puddle * u_Weather.x;
+				n = normalize(n + vec3(drop.x, 0.0, drop.y) * 0.5 * wet);
+				base += vec3(0.05) * drop.z * wet;
+			}
 		}
+		gloss = max(gloss, mudGloss);
 
 		// Snow lies in drifts first, then covers everything; the road keeps its wheel ruts longest.
 		if (u_Season.w > 0.001)
@@ -330,20 +651,29 @@ void main()
 	}
 	else if (u_Mode == 2)
 	{
-		// Reservoir. Ripple normals, and a reflection of the sky, the sun and the lamps without a second pass.
+		// A pond. Ripple normals, and a reflection of the sky, the sun and the lamps without a second pass.
 		vec2 p = v_WorldPos.xz;
 		float w1 = sin(p.x * 1.30 + u_Time * 0.75);
 		float w2 = sin(p.y * 1.70 - u_Time * 0.55);
 		float w3 = sin((p.x + p.y) * 0.65 + u_Time * 0.35);
 		n = normalize(vec3(w1 * 0.05 + w3 * 0.03, 1.0, w2 * 0.05 + w3 * 0.03));
 
+		// Rain stipples the surface with rings; even on a dry day a drip lands now and then.
+		vec3 drop = Raindrops(p * 1.6, 0.9) * mix(0.12, 1.0, u_Weather.x);
+		if (u_Weather.x > 0.02) drop += Raindrops(p * 2.3 + 0.5, 1.3) * u_Weather.x;
+		n = normalize(n + vec3(drop.x, 0.0, drop.y) * 0.35);
+
 		vec3 eye = normalize(u_CamPos - v_WorldPos);
 		float fres = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 3.0);
 
-		// Deeper toward the middle, with a pale lapping band along the shore.
-		float edge = max(abs(v_Local.x), abs(v_Local.z)) * 2.0;
-		vec3 deep = mix(vec3(0.05, 0.11, 0.13), vec3(0.10, 0.18, 0.18), smoothstep(0.4, 1.0, edge));
+		// Deeper toward the middle; near the shore the muddy bottom shows through, and a pale band laps at the
+		// edge, its ripples running in to the shore.
+		float sd = PondShore(p);
+		float depth = clamp(-sd / (0.45 * min(u_Shore.z, u_Shore.w) + 0.01), 0.0, 1.0);
+		vec3 deep = mix(vec3(0.10, 0.18, 0.18), vec3(0.05, 0.11, 0.13), smoothstep(0.0, 0.8, depth));
 		base = mix(deep, env.skyColor * 0.9, 0.20 + fres * 0.30);
+		float shallow = 1.0 - smoothstep(0.0, 1.6, -sd);
+		base = mix(base, vec3(0.22, 0.19, 0.14), shallow * 0.55);
 
 		// The sky seen in the water: hazy at the horizon, clearer overhead, stronger at a grazing angle.
 		vec3 r = reflect(-eye, n);
@@ -361,19 +691,20 @@ void main()
 			reflected += u_LightColor[i] * pow(max(dot(r, toLight / max(d, 0.001)), 0.0), 40.0) * reach * 0.8;
 		}
 
-		float lap = 0.5 + 0.5 * sin(edge * 60.0 - u_Time * 1.6);
-		float foam = smoothstep(0.90, 1.0, edge) * (0.55 + 0.45 * lap);
-		base = mix(base, vec3(0.55, 0.62, 0.60), foam * 0.45);
-		reflected *= 1.0 - foam * 0.6;
+		float lap = 0.5 + 0.5 * sin(sd * 9.0 - u_Time * 1.6);
+		float foam = (1.0 - smoothstep(0.0, 0.7, -sd)) * (0.55 + 0.45 * lap);
+		base = mix(base, vec3(0.55, 0.62, 0.60), foam * 0.4);
+		reflected *= 1.0 - foam * 0.6 - shallow * 0.3;
 		gloss = 0.4;   // the mirrored sun above carries most of the highlight now
 		emissive = 0.0;
 	}
 
 	if (u_Mode == 0 && emissive < 0.3)
 	{
-		// Leaves turn in autumn and dull in winter; anything glowing keeps its colour.
+		// Leaves turn in autumn and dull in winter; anything glowing keeps its colour. Blender models say
+		// which parts are leaves; shape recipes are guessed from how green they are.
 		float greenness = base.g - max(base.r, base.b);
-		float foliage = smoothstep(0.015, 0.07, greenness);
+		float foliage = textured ? v_Foliage : smoothstep(0.015, 0.07, greenness);
 		float luma = dot(base, vec3(0.299, 0.587, 0.114));
 		float tone = hash21(floor(v_WorldPos.xz * 0.35));
 		vec3 autumnLeaf = mix(vec3(0.66, 0.26, 0.09), vec3(0.74, 0.56, 0.14), tone) * luma * 2.3;
@@ -396,6 +727,9 @@ void main()
 	// Models darken toward the ground they stand on, which seats them in the scene.
 	float ao = 1.0;
 	if (u_Mode == 0) ao = mix(0.55, 1.0, smoothstep(0.0, 0.9, v_WorldPos.y));
+	// Baked occlusion: deep in crevices for the sky's light, half as much for direct light.
+	float directAo = mix(1.0, texAo, 0.5);
+	ao *= texAo;
 
 	// Lanterns and spore lights matter more once the sun is down.
 	float night = 1.0 - smoothstep(0.10, 0.60, env.sunDir.y);
@@ -403,13 +737,22 @@ void main()
 
 	vec3 viewDir = normalize(u_CamPos - v_WorldPos);
 	vec3 ambient = mix(env.groundColor, env.skyColor, n.y * 0.5 + 0.5);
-	vec3 color = base * (ambient * ao + env.sunColor * wrap * sunVis + lamp);
+	vec3 color = base * (ambient * ao + (env.sunColor * wrap * sunVis + lamp) * directAo);
 
 	if (u_Mode == 0)
 	{
 		// Rim light outlines silhouettes against the ground, tinted by the sky.
 		float rim = pow(1.0 - clamp(dot(n, viewDir), 0.0, 1.0), 3.0);
 		color += (env.skyColor * 0.6 + env.sunColor * 0.25) * rim * 0.35 * ao;
+	}
+
+	// Painted models are mostly matte; glazed jars, glass and wet metal catch a little of the sun.
+	if (textured)
+	{
+		float shine = 1.0 - rough;
+		vec3 halfDir = normalize(viewDir + env.sunDir);
+		float spec = pow(max(dot(n, halfDir), 0.0), mix(10.0, 80.0, shine)) * shine * shine * u_Material.y * 2.0;
+		color += env.sunColor * spec * sunVis * directAo;
 	}
 
 	if (gloss > 0.0)

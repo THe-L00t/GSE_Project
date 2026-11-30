@@ -26,7 +26,7 @@ namespace
 
 bool Game::MenuOpen() const
 {
-	return statPanelOpen || bagOpen || journalOpen || packOpen || optionsOpen;
+	return statPanelOpen || bagOpen || journalOpen || packOpen || optionsOpen || mapOpen || pauseOpen || slotOpen;
 }
 
 void Game::UpdateSurvival(float dt)
@@ -37,6 +37,7 @@ void Game::UpdateSurvival(float dt)
 		if (torchBattery <= 0.0f)
 		{
 			torchOn = false;
+			audio.Play(SND_TORCH, 1.0f, 0.85f);
 			ShowMessage("손전등이 깜빡이다 꺼진다. 배터리가 다 됐다.", 3.5f);
 		}
 	}
@@ -68,7 +69,7 @@ void Game::UpdateSurvival(float dt)
 	if (!warmthActive) return;
 
 	bool night = timeOfDay < 0.22f || timeOfDay > 0.78f;
-	bool nearLantern = lantern && DistXZ(player->Position(), lantern->WorldPosition()) < lantern->zoneRadius;
+	bool nearLantern = lantern && NearLantern(player->Position(), lantern->zoneRadius);
 
 	// Rain and snow chill you even by day; wind makes any cold bite harder.
 	float chill = (night ? 1.0f + 0.5f * snowLevel : 0.5f * rainLevel + 0.8f * snowLevel) * (1.0f + 0.5f * windLevel);
@@ -93,10 +94,20 @@ void Game::EatFood()
 {
 	if (deathTimer >= 0.0f) return;
 
+	// At home, with the bag empty, a meal comes out of the jars.
+	int* source = inventory;
 	int pick = -1;
 	for (int i = 0; i < kEatOrderCount && pick < 0; ++i)
 	{
 		if (inventory[kEatOrder[i]] > 0) pick = kEatOrder[i];
+	}
+	if (pick < 0 && AtHome())
+	{
+		source = store;
+		for (int i = 0; i < kEatOrderCount && pick < 0; ++i)
+		{
+			if (store[kEatOrder[i]] > 0) pick = kEatOrder[i];
+		}
 	}
 
 	if (pick < 0)
@@ -110,8 +121,10 @@ void Game::EatFood()
 		return;
 	}
 
-	--inventory[pick];
+	--source[pick];
 	foodMeter = Minf(foodMeter + FoodValue(pick), 100.0f);
+	PlayPlayerAction("eat");
+	audio.Play(SND_EAT);
 	++mealsEaten;
 
 	char buf[256];
@@ -123,15 +136,19 @@ void Game::DrinkWater()
 {
 	if (deathTimer >= 0.0f) return;
 
-	if (inventory[ITEM_CLEAN_WATER] <= 0)
+	// At home, with no flask in the bag, a cup comes out of the jars.
+	int* source = inventory;
+	if (inventory[ITEM_CLEAN_WATER] <= 0 && AtHome() && store[ITEM_CLEAN_WATER] > 0) source = store;
+	if (source[ITEM_CLEAN_WATER] <= 0)
 	{
 		ShowMessage("남은 물병이 없다.", 2.0f);
 		return;
 	}
 
-	--inventory[ITEM_CLEAN_WATER];
+	--source[ITEM_CLEAN_WATER];
 	waterMeter = Minf(waterMeter + kFlaskWater, 100.0f);
 	sporeExposure = Maxf(sporeExposure - kFlaskClear, 0.0f);
+	audio.Play(SND_DRINK);
 	ShowMessage("물을 마신다. 물이 포자를 씻어 낸다.", 2.5f);
 }
 
@@ -146,6 +163,7 @@ void Game::ToggleTorch()
 	}
 
 	torchOn = !torchOn;
+	audio.Play(SND_TORCH, 1.0f, torchOn ? 1.0f : 0.85f);
 }
 
 int Game::BagCount() const
@@ -164,6 +182,8 @@ int Game::UnfoundRelic()
 	int count = 0;
 	for (int i = RELIC_WATCH; i <= RELIC_PHONE; ++i)
 	{
+		// The watch and the phone wait beside the two who carried them.
+		if (i == RELIC_WATCH || i == RELIC_PHONE) continue;
 		if (!relicFound[i]) open[count++] = i;
 	}
 	return count > 0 ? open[combatRng.RangeInt(0, count - 1)] : -1;
@@ -176,9 +196,11 @@ void Game::FindRelic(int id)
 	if (id >= 0 && !relicFound[id])
 	{
 		relicFound[id] = true;
+		audio.Play(SND_RELIC);
 		char buf[256];
 		sprintf_s(buf, sizeof(buf), "유물 도감에 새 기록: %s  (B로 읽기)", RelicName(id));
 		ShowMessage(buf, 4.5f);
+		TellRelicOwner(id);
 	}
 	else
 	{
@@ -191,6 +213,7 @@ void Game::FindRelic(int id)
 void Game::AddInsight(int amount, const char* text)
 {
 	natureInsight += amount;
+	audio.Play(SND_OBJECTIVE);
 
 	char buf[256];
 	sprintf_s(buf, sizeof(buf), "%s  자연 이해도 %d", text, natureInsight);
@@ -207,6 +230,18 @@ bool Game::HandleMenuKey(unsigned char key)
 	if (journalOpen)
 	{
 		if (key == 'b' || key == 27) journalOpen = false;
+		else if (key == '\t') journalPage = 1 - journalPage;
+		else if (key == 'm' && MapOwned())
+		{
+			journalOpen = false;
+			mapOpen = true;
+			mapUnread = false;
+		}
+		return true;
+	}
+	if (mapOpen)
+	{
+		if (key == 'm' || key == 27) mapOpen = false;
 		return true;
 	}
 	return false;
@@ -235,6 +270,7 @@ void Game::DrawSurvivalHud()
 	int rowCount = warmthActive ? 3 : 2;
 
 	int y = h - 92 - 30 * (rowCount - 1);
+	if (UnderMemoMap(24.0f, (float)y - 16.0f, 220.0f, 30.0f * (float)rowCount)) return;
 	for (int i = 0; i < rowCount; ++i)
 	{
 		bool low = rows[i].value < kLowMark;
@@ -253,12 +289,13 @@ void Game::DrawBagPanel()
 	const int h = renderer->GetHeight();
 
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.55f);
+	HoldClicks();
 
 	float pw = 560.0f, ph = 390.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
 	float py = (float)h * 0.5f - ph * 0.5f;
-	renderer->DrawRectPx(px, py, pw, ph, Vec3(0.10f, 0.11f, 0.10f), 0.94f);
-	renderer->DrawRectPx(px, py, pw, 3.0f, Vec3(0.45f, 0.60f, 0.50f), 0.8f);
+	renderer->DrawPanelPx(px, py, pw, ph, UI_WINDOW, Vec3(0.10f, 0.11f, 0.10f), 0.94f);
+	renderer->DrawPanelPx(px, py, pw, 3.0f, UI_RULE, Vec3(0.45f, 0.60f, 0.50f), 0.8f);
 
 	int x = (int)px + 36;
 	int y = (int)py + 44;
@@ -290,13 +327,25 @@ void Game::DrawBagPanel()
 		y += 26;
 	}
 
+	// Past the town: what the home under the great tree is built and sown with.
+	if (townReached || inventory[ITEM_SCRAP] > 0 || inventory[ITEM_SEED] > 0)
+	{
+		Vec3 color = inventory[ITEM_SCRAP] + inventory[ITEM_SEED] > 0 ? kHudInk : kHudDim;
+		sprintf_s(buf, sizeof(buf), "x%d · x%d", inventory[ITEM_SCRAP], inventory[ITEM_SEED]);
+		renderer->DrawTexts(x, y, "자재 · 씨앗", color, false);
+		renderer->DrawTexts(x + 150, y, buf, color, false);
+		renderer->DrawTexts(x + 260, y, "큰 나무 밑 집 짓기", kHudDim, false);
+		y += 26;
+	}
+
 	y += 12;
 	int relics = 0;
 	for (int i = 0; i < kRelicCount; ++i) relics += relicFound[i] ? 1 : 0;
 	sprintf_s(buf, sizeof(buf), "자연 이해도 %d     유물 %d / %d", natureInsight, relics, kRelicCount);
 	renderer->DrawTexts(x, y, buf, kHudAccent, false);
 
-	renderer->DrawTexts(x, (int)(py + ph) - 22, "[I] 닫기", kHudAccent, false);
+	const KeyHint help[] = { { "[I] 닫기", 'i' } };
+	DrawKeyHints(x, (int)(py + ph) - 22, help, 1, kHudAccent);
 }
 
 void Game::DrawJournalPanel()
@@ -307,15 +356,34 @@ void Game::DrawJournalPanel()
 	const int h = renderer->GetHeight();
 
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.55f);
+	HoldClicks();
 
 	float pw = 760.0f, ph = 470.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
 	float py = (float)h * 0.5f - ph * 0.5f;
-	renderer->DrawRectPx(px, py, pw, ph, Vec3(0.11f, 0.10f, 0.09f), 0.95f);
-	renderer->DrawRectPx(px, py, pw, 3.0f, Vec3(0.70f, 0.60f, 0.40f), 0.8f);
+	renderer->DrawPanelPx(px, py, pw, ph, UI_WINDOW, Vec3(0.11f, 0.10f, 0.09f), 0.95f);
+	renderer->DrawPanelPx(px, py, pw, 3.0f, UI_RULE, Vec3(0.70f, 0.60f, 0.40f), 0.8f);
 
 	int x = (int)px + 36;
 	int y = (int)py + 44;
+	const KeyHint closeHint[] = { { "[B] 닫기", 'b' } };
+	DrawKeyHints(x, (int)(py + ph) - 18, closeHint, 1, kHudAccent);
+	const KeyHint page[] = { { journalPage == 0 ? "[Tab] 할머니의 지도" : "[Tab] 유물 도감", '\t' } };
+	DrawKeyHints(x + 120, (int)(py + ph) - 18, page, 1, kHudDim);
+
+	if (journalPage == 1)
+	{
+		// Her map on the left, as she drew it; the notes read so far on the right.
+		renderer->DrawTexts(x, y, "할머니의 지도", kHudInk, true);
+		renderer->DrawTexts(x + 250, y, "여백에 남긴 메모들   [M] 크게 펼치기", kHudDim, false);
+		float mh = ph - 110.0f;
+		float mw = mh * 0.62f;
+		DrawGrandmaMap((float)x, (float)y + 22.0f, mw, mh, false);
+		int listX = x + (int)mw + 28;
+		DrawMemoPage(listX, y + 50, (int)(px + pw) - listX - 30);
+		return;
+	}
+
 	renderer->DrawTexts(x, y, "유물 도감", kHudInk, true);
 	renderer->DrawTexts(x + 250, y, "옛 세상이 남기고 간 것들", kHudDim, false);
 	y += 36;
@@ -333,6 +401,4 @@ void Game::DrawJournalPanel()
 		}
 		y += 44;
 	}
-
-	renderer->DrawTexts(x, (int)(py + ph) - 18, "[B] 닫기", kHudAccent, false);
 }

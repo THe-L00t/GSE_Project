@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "Audio.h"
 #include "Math3D.h"
 #include "Random.h"
 #include "Renderer.h"
@@ -15,6 +16,7 @@
 #include "GameActors.h"
 
 const float kInteractRange = 2.3f;
+const float kLevelUpTime = 3.0f;    // seconds the level-up banner and its light last
 
 const Vec3 kHudPanel(0.03f, 0.05f, 0.05f);
 const Vec3 kHudInk(0.90f, 0.93f, 0.90f);
@@ -65,7 +67,8 @@ enum LevelId
 };
 
 // Route 32, the first outside: fight and grow, keep the body going, let nature show the way,
-// carry the old world, and reach Ginkgo Town (ContentDesign.md 3).
+// carry the old world, and reach Ginkgo Town (ContentDesign.md 3). Then, on the same growing map, the way
+// to the great tree and the home under it (ContentDesign.md 6).
 enum RouteGuide
 {
 	GUIDE_TAKE_PIPE,
@@ -76,7 +79,40 @@ enum RouteGuide
 	GUIDE_BUS_STOP,
 	GUIDE_FIND_WATER,
 	GUIDE_REACH_TOWN,
-	GUIDE_EXPLORE
+	GUIDE_EXPLORE,        // the story told: the world goes on
+	GUIDE_TOWN_WALL,      // the empty town, and the mother's words on the school wall
+	GUIDE_RIDGE,          // up the pylon on the ridge, to see the great tree
+	GUIDE_ROOT,           // through the sleeping city to the tree
+	GUIDE_HOME,           // finish the home the parents began under it
+	GUIDE_STOCK           // fill its jars: a life that is enough
+};
+
+// Notes grandmother left in the margins of the map, each read on reaching its place (ContentDesign.md 5).
+enum StoryMemo
+{
+	MEMO_ROAD,
+	MEMO_BUS_STOP,
+	MEMO_RESERVOIR,
+	MEMO_TOWN,
+	MEMO_TREE,
+	MEMO_COUNT
+};
+
+// A dialog waiting for a quiet moment on the road.
+struct StoryBeat
+{
+	std::string speaker;
+	std::vector<std::string> lines;
+	int  relic = -1;        // the find shown in the middle of the screen while it is told
+	int  memo = -1;         // the note on her map it reads; the map is held up beside it
+	bool follows = false;   // opens as soon as the dialog before it closes, without waiting for quiet
+};
+
+// A line said over play, without stopping it.
+struct NarrationLine
+{
+	std::string speaker;
+	std::string text;
 };
 
 enum Season
@@ -106,8 +142,12 @@ enum OptionRow
 	OPT_SHADOW,
 	OPT_VOLUMETRIC,
 	OPT_PARTICLES,
+	OPT_SSAO,
 	OPT_VSYNC,
 	OPT_FPS,
+	OPT_VOLUME,       // tenths, 0 to 10
+	OPT_MUSIC,
+	OPT_EFFECTS,
 	OPT_COUNT
 };
 
@@ -141,13 +181,22 @@ struct Popup
 	char  text[32] = "";
 };
 
-// A mote of light let go when a creature is released; it drifts up and shrinks away.
+// A mote of light let go when a creature is released; it drifts up and shrinks away. The same mote is
+// a relic's glint, a find drawn into the player, an ember, a trail of light, or dust when it does not glow.
 struct Wisp
 {
 	Vec3  pos;
 	Vec3  vel;
 	float life = 0.0f;
 	float maxLife = 1.0f;
+	Vec3  tint{ 1.0f, 1.0f, 1.0f };
+	float size = 1.3f;
+	float glow = 1.0f;        // 0 for dust, lit like everything else instead of shining
+	float drag = 0.9f;
+	float lift = 0.0f;        // upward acceleration; negative lets it settle
+	float sway = 0.35f;
+	float seek = 0.0f;        // > 0 draws it into the player
+	bool  plain = false;      // a round mote, without the released spore's streak
 };
 
 // Pressed into snow or wet ground, fading over a while.
@@ -160,6 +209,59 @@ struct Footprint
 	Vec3  color;
 };
 
+// What the sound last saw of the game, so a change is heard once (GameAudio.cpp).
+struct SoundWatch
+{
+	bool   started = false;
+	int    level = -1;
+	int    tutorial = -1;
+	int    guide = -1;
+	int    panels = 0;
+	bool   dialog = false;
+	size_t dialogIndex = 0;
+	int    journalPage = 0;
+	int    showcase = -1;
+	float  townCard = -1.0f;
+	float  settleCard = -1.0f;
+	float  sleep = -1.0f;
+	float  walkPhase = 0.0f;
+	float  combatHold = 0.0f;     // the fight's music stays a few seconds after the last creature gives up
+	float  chatter = 2.0f;        // until a creature nearby next makes a sound
+	float  deerChime = 1.0f;
+	float  shiver = 4.0f;
+};
+
+// What a save slot holds, read for the slot list without loading it.
+struct SaveSlotInfo
+{
+	bool  used = false;
+	int   level = 1;
+	int   guide = 0;
+	int   season = 0;
+	float playTime = 0.0f;   // seconds
+	char  savedAt[20] = "";
+};
+
+// A place on screen the mouse can press this frame: a menu row, a key hint, or a window that holds the clicks.
+struct UiHotspot
+{
+	float x = 0.0f;
+	float y = 0.0f;
+	float w = 0.0f;
+	float h = 0.0f;
+	unsigned char key = 0;       // sent as if pressed; 0 only keeps the click from what lies under it
+	unsigned char altKey = 0;    // the right button's key
+	int* cursor = nullptr;       // a row: the cursor it moves, on hover and before its key
+	int  row = 0;
+};
+
+// One part of a key help line; a part with a key can be clicked.
+struct KeyHint
+{
+	const char*   text;
+	unsigned char key;
+};
+
 // What has happened to a generated chunk's creatures and finds since it was first visited.
 struct ChunkState
 {
@@ -170,6 +272,7 @@ struct ChunkState
 	std::vector<bool>  itemTaken;
 	std::vector<bool>  swarmCleared;   // a car's mites driven off once leaves its find behind for good
 	std::vector<float> bushRegrowAt;   // game time when each picked bush fruits again
+	std::vector<bool>  sleeperRested;  // a dream already seen beside this sleeper
 };
 
 class Game
@@ -182,13 +285,17 @@ public:
 
 	// Edge-triggered: fires once per physical press.
 	void OnKeyDown(unsigned char key);
-	void OnMouseDown();
+	// GameUi.cpp: 0 left, 1 right. A click lands on what was drawn last frame.
+	void OnMouseDown(int button);
+	void OnMouseMove(float x, float y);
 
 	// Positive steps pull the view in toward the player, negative ones back out.
 	void ZoomBy(float steps);
 
 	// Demo aid: jump straight to the level after the tutorial.
 	void SkipToRoute();
+	// Demo aid: on the road, jump to the next place the story waits at.
+	void SkipToNextSite();
 
 	bool WantsQuit() const { return quit; }
 
@@ -204,6 +311,9 @@ private:
 	void UpdatePlayer(float dt, const bool* keys);
 	void UpdateCamera(float dt);
 	void DrawObjective(const char* text);
+	void DrawHudLine(const char* text, const Vec3& color);     // the next line down the top-left column
+	bool UnderMemoMap(float x, float y, float w, float h) const;   // her map, held beside a note, covers it
+	void DialogRect(float& x, float& y, float& w, float& h) const;
 	void DrawCommonHud(const char* help);
 	void DrawTitleCard(const char* title, const char* subtitle);
 	void DrawTitleCardAt(const char* title, const char* subtitle, float t);
@@ -242,8 +352,28 @@ private:
 	void ObjectiveText(char* buf, size_t size) const;
 	void VillageHelp(char* buf, size_t size) const;
 
-	// GameRoute.cpp: Route 32, grown chunk by chunk from the world seed
-	void StartRoute();
+	// GameUi.cpp: what the mouse can press, gathered while the HUD is drawn
+	void AddHotspot(float x, float y, float w, float h, unsigned char key, unsigned char altKey = 0, int* cursor = nullptr, int row = 0);
+	void HoldClicks();                         // a window over the screen: clicks outside its parts do nothing
+	const UiHotspot* HotspotAt(float x, float y) const;
+	bool MouseOver(float x, float y, float w, float h) const;
+	void PressHotspot(UiHotspot spot, unsigned char key);
+	void CursorMoved(const int* cursor);
+	int  KeyHintsWidth(const KeyHint* hints, int count) const;
+	void DrawKeyHints(int x, int y, const KeyHint* hints, int count, const Vec3& color, float alpha = 1.0f);
+	// GameSave.cpp: the ESC menu over play, and the five save slots it and the title open
+	void OpenPauseMenu();
+	void HandlePauseKey(unsigned char key);
+	void DrawPauseMenu();
+	void OpenSlots(bool saving);
+	void HandleSlotKey(unsigned char key);
+	void DrawSlotPanel();
+	void ReadSlotInfo();
+	bool CanSave(const char** why) const;
+	bool SaveToSlot(int slot);
+	bool LoadFromSlot(int slot);
+	// GameRoute.cpp: Route 32, grown chunk by chunk from the world seed; 0 picks a new seed
+	void StartRoute(uint64_t seed = 0);
 	void UpdateRoute(float dt, const bool* keys);
 	void SetGuide(int next);
 	void UpdateGuide();
@@ -252,17 +382,46 @@ private:
 	void UpdateChunkActivation();
 	void ActivateChunk(int cx, int cz);
 	void DeactivateChunk(ChunkState& state);
+	bool HasChunk(int cx, int cz) const;
 	ChunkActor* EnsureChunk(int cx, int cz);
 	void PrepareChunkView();
+	bool ChunkInView(int cx, int cz, float reach, float top) const;
 	void ResolveRouteCollisions(Vec3& pos, float radius);
 	void UpdateLandmarks(float dt);
 	void UpdateRouteDeer(float dt);
 	void TryRouteInteract();
 	bool NearLanternFire() const;   // close enough to roast, with raw meat in the bag
+	bool NearLantern(const Vec3& pos, float range, Vec3* at = nullptr) const;   // the road's first lantern, or one lit at a rest
 	void UpdateRouteForage();
 	void PickRouteBush(ForageActor& bush);
 	void DrawRouteHud();
 	void DrawGuideCard();
+
+	// GameHome.cpp: past Ginkgo Town, on the same growing map: the way to the great tree and the home under it
+	void BuildHome();
+	void UpdateHome(float dt);
+	float SporeField(const Vec3& pos) const;   // 1 on the road, up to about 2 in the sleeping city, below 0 under the tree
+	bool InSanctuary(const Vec3& pos) const;
+	bool AtHome() const;                       // under the tree once the home has been found
+	void WayTo(const Vec3& to, char* buf, size_t size) const;   // which way and how far, in words
+	Vec3 HomeSpotFront(int spot) const;        // where to stand to use a part of the home
+	bool FindLateSpot();                       // the school wall, the pylon or a part of the home close by
+	void UseLateSpot();
+	void ReadTownWall();
+	void ClimbPylon();
+	void UseHomeSpot(int spot);
+	void BuildHomePart(int spot);
+	void RefreshHomeLooks();
+	void PackAtHome();
+	int  StoredFood() const;
+	int  HaveForHome(int type) const { return inventory[type] + store[type]; }
+	void SpendForHome(int type, int count);
+	bool HomeComplete() const;
+	void PlaceHomeSafePoint();                 // the long sleep ends at home once the tree is reached
+	void QueueBeat(StoryBeat beat);            // opens now, or as soon as the dialog on screen closes
+	void PlaceNeighbors();                     // Dohyeon and Yeoul, who came to the tree before Hayul
+	void TalkToNeighbor(int who);
+	static const char* NeighborName(int who);
 
 	// GameCombat.cpp: attacks, creatures, items and growth
 	std::vector<EnemyActor*> LiveEnemies() const;
@@ -275,6 +434,7 @@ private:
 	void WakeAtSafePoint();
 	void UpdateEnemies(float dt);
 	void UpdateEnemy(EnemyActor& e, float dt);
+	void KeepOutOfLight(Vec3& pos, float radius) const;   // a creature pushed back out of a lantern's light
 	void UpdateItems();
 	void UpdateCombatTimers(float dt);
 	EnemyActor* SpawnEnemy(int type, int enemyLevel, const Vec3& pos, int chunkX, int chunkZ, int spawnIndex);
@@ -312,6 +472,7 @@ private:
 	void LoadOptions();
 	void SaveOptions() const;
 	void ApplyOptions();
+	void ApplyVolumes();
 	void SetPreset(int preset);
 	void HandleOptionsKey(unsigned char key);
 	void DrawOptionsPanel();
@@ -330,8 +491,66 @@ private:
 	bool PlayerHidden() const;   // a tree, roof or car stands between the eye and the player
 	void UpdateFootprints();
 	void DrawFootprints();
+	void UpdateWorldFx(float dt);   // glints, embers, trails and dust thrown off by what is happening
+	void UpdateWisps(float dt);
+	void DrawLevelUpRings();
+
+	// GameTitle.cpp: the title over the village's first morning, until play is started from it
+	void UpdateTitle(float dt);
+	void HandleTitleKey(unsigned char key);
+	void DrawTitleScreen();
+	float TitleMist() const;   // [0,1] the extra mist the title shows the village through, lifting as play begins
+
+	// GameAudio.cpp: music, beds and the sounds that come of what changed, every frame, paused or not
+	void UpdateSound(float dt);
+	int  RegionMusic() const;
+	bool InFight() const;
+	void PlayStep();
+	void PlayChatter();
+
+	// GameAnim.cpp: rigged bodies follow what their owners are doing
+	void UpdateAnimations(float dt);
+	void AnimatePlayer(float dt);
+	void AnimateEnemy(EnemyActor& e, float dt);
+	void AnimateGrandmother(float dt);
+	void AnimateSleepers(float dt);
+	void AnimateDeer(float dt);
+	void AnimateNeighbors(float dt);
+	void PlayPlayerAction(const char* clip);   // eat, pickup: a one-shot over whatever the body was doing
+	void ShareSleeperPose(ChunkActor& chunk);  // the road's sleepers breathe with one shared pose
+
+	// GameStory.cpp: the story the road tells as you grow, find and travel
+	void UpdateStory(float dt);
+	void Narrate(const char* speaker, const char* const* lines, int count);
+	void UpdateNarration(float dt);
+	void DrawNarration();
+	const char* NarrationSpeaker() const;   // who says the line on screen now; empty when none
+	bool StoryCalm() const;   // nothing hostile close or closing in
+	bool MapOwned() const;    // found beside grandmother with her letter
+	void DrawMapPanel();      // M: her map spread out, notes beside the places they speak of
+	void DrawGrandmaMap(float x, float y, float w, float h, bool notes, int focus = -1);
+	int  DrawWrapped(int x, int y, const char* text, int maxWidth, const Vec3& color);   // lines used
+	void OpenBeat(const StoryBeat& beat);
+	void MarkMemo(int memo);
+	bool MemoMapRect(float& x, float& y, float& w, float& h) const;   // her map beside a note, at rest
+	void DrawMemoMap();
+	bool ReadingMemo() const;    // one of her map notes is open
+	bool MemoPlace(int memo, Vec3& at, float& height) const;   // the thing a note names, where it stands and how tall
+	Vec3 MemoViewPoint(int memo) const;   // where the view looks to centre that thing on screen
+	bool PlaceInSight(const Vec3& at, float height) const;   // well inside the screen, not at its edge
+	void OutlineMemoPlace(int memo, float strength);          // rings the place a note speaks of
+	void NoteFirstFind(int itemType);
+	void TellRelicOwner(int relic);
+	Vec3 ShowcasePosition() const;   // where a find is held up: in front of everything, mid-screen
+	void DrawRelicShowcase();
+	bool FindRouteSleeper();  // a sleeper close by, unvisited and unguarded; sets the rest target
+	void RestBySleeper();
+	void DrawMemoPage(int x, int y, int maxWidth);
 
 	Renderer* renderer = nullptr;
+	Audio     audio;
+	SoundWatch heard;
+	Rng       soundRng{ 0x50D5ULL };   // which sounds and when; never touches a gameplay roll
 	int   level = LEVEL_VILLAGE;
 	float levelTimer = 0.0f;      // seconds since the current level began
 
@@ -390,6 +609,8 @@ private:
 	LanternActor* lantern = nullptr;
 	Actor*        safePoint = nullptr;   // where the long sleep ends
 	WaterActor*   reservoir = nullptr;   // hidden east of the road; the lantern deer knows the way
+	bool  sheltered = false;     // the player stands in a lantern's light, where creatures do not follow
+	bool  restLanternSeen = false;
 	bool  busQueueSeen = false;  // the husks lined up at the bus stop, still waiting
 	bool  reservoirFound = false;
 	bool  townReached = false;
@@ -399,6 +620,34 @@ private:
 	std::unordered_map<uint64_t, ChunkState> chunkStates;
 	int   guide = GUIDE_TAKE_PIPE;
 	int   guideBaseline = 0;      // counter value when the current guide step began
+
+	// Past Ginkgo Town (GameHome.cpp). The jars hold a life that is enough at this much.
+	static const int kStockFood = 15;
+	static const int kStockWater = 10;
+	static const int kStockHerb = 5;
+	bool  townWallRead = false;
+	bool  ridgeClimbed = false;
+	bool  cityEntered = false;
+	bool  parentsFound = false;
+	bool  rootReached = false;
+	bool  homeBuilt[kHomeProjects] = {};
+	int   store[ITEM_TYPE_COUNT] = {};    // what is kept in the jars at home
+	int   gardenReady = 0;                // radishes up and waiting to be pulled
+	float gardenTimer = 0.0f;
+	float wellTimer = 0.0f;
+	bool  settled = false;                // the ending has been seen
+	float settleCardTimer = -1.0f;        // >= 0 while the closing title shows; -2 while it waits for the words
+	int   lateSpot = -1;                  // what the interaction key would use past the town
+	bool  deerLate = false;               // the deer walking ahead is bound for the tree, not the water
+	float treeMoteTimer = 0.0f;
+	PropActor*    homeProps[HOME_SPOT_COUNT] = {};
+	PropActor*    gardenCrops[6] = {};
+	LanternActor* homeLantern = nullptr;
+	static const int kNeighborCount = 2;           // Dohyeon, Yeoul
+	NpcActor* neighborNpc[kNeighborCount] = {};
+	bool  neighborMet[kNeighborCount] = {};
+	int   neighborTalks[kNeighborCount] = {};      // talks since the first, to turn through what they say
+	bool  neighborsSeen = false;
 
 	CharacterStats stats;
 	float health = 76.0f;
@@ -418,6 +667,9 @@ private:
 	float torchBattery = 100.0f;
 	bool  bagOpen = false;
 	bool  journalOpen = false;
+	int   journalPage = 0;        // 0 the relics, 1 grandmother's map notes
+	bool  mapOpen = false;        // grandmother's map spread out (M)
+	bool  mapUnread = false;      // a note has come up on it since it was last opened
 	bool  packOpen = false;       // the departure: choosing what goes in the bag
 	int   mealsEaten = 0;
 	bool  enemySeen[ENEMY_TYPE_COUNT] = {};
@@ -466,17 +718,68 @@ private:
 	float shake = 0.0f;           // [0,1] camera shake from the last blow
 	float cutaway = 0.0f;         // [0,1] how open the view through occluders is
 	float viewHeight = 20.0f;     // world height of the screen the camera eases toward
+	float treeView = 0.0f;        // [0,1] how far the view has drawn back to take in the great tree
 	std::vector<Footprint> footprints;
 	Vec3  lastPrintPos;
 	bool  printLeft = false;
+	Vec3  swingTip;               // where the weapon's end was last update, for the trail behind it
+	bool  swingTipValid = false;
+
+	Animator roadSleeperAnim;     // one breathing pose for every sleeper lying by the road
+
+	std::vector<StoryBeat> storyQueue;
+	float storyCalm = 0.0f;       // seconds the road has been quiet
+	std::vector<NarrationLine> narration;   // said over play, front first
+	float narrationTimer = 0.0f;  // seconds the front line has shown
+	bool  memoSeen[MEMO_COUNT] = {};
+	int   outlineMemo = -1;       // the note whose place is ringed on screen while it is read
+	float outlineStrength = 0.0f;
+	int   memoMap = -1;           // the note whose map is held up beside it, until it is put away
+	bool  memoMapLeft = true;     // on the side of the screen away from the place
+	int   panMemo = -1;           // the note whose place the view has turned to, until it is back on Hayul
+	float placePan = 0.0f;        // [0,1] how far the view has gone from Hayul to that place
+	int   showcaseRelic = -1;     // the find held up mid-screen while its owner is told
+	float showcaseFade = 0.0f;    // [0,1] gathers out of light as the dialog opens, comes apart as it closes
+	int   nextRecall = 4;         // the level whose memory comes back next
+	bool  firstFound[ITEM_TYPE_COUNT] = {};
+	int   relicsTold = 0;         // relic count milestones already spoken
+	int   roadDreams = 0;         // dreams seen beside the road's sleepers
+	int   restChunkX = 0;
+	int   restChunkZ = 0;
+	int   restIndex = -1;         // the sleeper the interaction key would rest beside
 
 	PerfStats perf;
 	bool  optionsOpen = false;
 	int   optionsCursor = 0;
-	int   optionChoice[OPT_COUNT] = { PRESET_HIGH, 4, 2, 2, 1, 3, 0, 1 };   // vsync on, FPS hidden
+	int   optionChoice[OPT_COUNT] = { PRESET_HIGH, 4, 2, 2, 1, 3, 1, 0, 1, 8, 7, 8 };   // SSAO on, vsync on, FPS hidden
 
 	std::string message;
 	float messageTimer = 0.0f;
 	std::string prompt;
 	bool  quit = false;
+
+	bool  onTitle = true;         // the title screen, before play has begun
+	float titleTime = 0.0f;       // seconds the title has shown; a key during the reveal skips to the menu
+	float titleLeave = -1.0f;     // >= 0 while the title gives way to play
+	int   titleCursor = 0;
+
+	static const int kSaveSlots = 5;
+	bool  pauseOpen = false;      // the ESC menu over play
+	int   pauseCursor = 0;
+	std::string pauseNote;        // why the chosen row cannot be done now
+	bool  slotOpen = false;       // the slot list, to save into or load from
+	bool  slotSaving = false;
+	int   slotCursor = 0;
+	bool  slotConfirm = false;    // the chosen slot waits for a second E: overwrite, or leave this play
+	std::string slotNote;
+	SaveSlotInfo slotInfo[kSaveSlots];
+
+	float mouseX = -1.0f;         // window pixels, the same as the UI's
+	float mouseY = -1.0f;
+	std::vector<UiHotspot> hotspots;   // drawn order: the last one is on top
+
+	// Where this frame's HUD columns end, so each piece goes under the last one instead of on top of it.
+	float hudLeftBottom = 0.0f;
+	float hudRightBottom = 0.0f;
+	float hudObjectiveRight = 0.0f;
 };

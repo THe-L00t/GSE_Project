@@ -13,5 +13,19 @@
 *.db
 /.claude-gate/
 Cache/
+SimpleGame/Dependencies/*/Build/
+
+# FMOD SDK files may not be redistributed (EULA 1.3 iii); only the runtime DLLs are committed. See Dependencies/fmod/README.txt.
+SimpleGame/Dependencies/fmod/inc/
+SimpleGame/Dependencies/fmod/lib/*/*.lib
 
 Options.txt
+SimpleGame/Saves/
+
+# Blender sources are rebuilt from Art/assets scripts; only what the game reads is committed.
+Art/blend/
+Art/previews/
+# Raw ACE-Step takes stay local; Art/Audio/make_audio.py asks for them again with the same seeds. The cut .ogg files are committed.
+Art/Audio/raw/
+__pycache__/
+*.blend1

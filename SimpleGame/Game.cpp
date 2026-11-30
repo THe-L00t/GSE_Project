@@ -5,17 +5,17 @@
 #include <cstdio>
 #include <ctime>
 
-// On-screen text stays ASCII: the bitmap fonts freeglut ships cannot draw Hangul.
+#include "Models.h"
 
 namespace
 {
 	const float kWalkSpeed = 4.2f;
 	const float kRollSpeed = 12.0f;
-	const float kRollTime = 0.28f;
 	const float kRollCooldown = 0.70f;
 	const float kTitleDuration = 8.0f;
 	const float kFarView = 20.0f;      // the usual quarter view, and the furthest out
 	const float kNearView = 8.0f;
+	const float kTreeView = 30.0f;     // the furthest the view draws back to take in the great tree
 }
 
 Game::Game(Renderer* r)
@@ -42,10 +42,38 @@ Game::Game(Renderer* r)
 
 void Game::Update(float dt, const bool* keys)
 {
+	UpdateSound(dt);
 	if (messageTimer > 0.0f) messageTimer -= dt;
 
-	// Panels pause the world so choices can be made calmly.
-	if (MenuOpen()) return;
+	// Before play begins the village only breathes under the title.
+	if (onTitle)
+	{
+		UpdateTitle(dt);
+		return;
+	}
+
+	// Panels pause the world so choices can be made calmly. Behind her spread-out map, the scene still eases
+	// into her pencil, and the mark where Hayul stands still pulses.
+	if (MenuOpen())
+	{
+		if (mapOpen)
+		{
+			time += dt;
+			UpdateScreenFx(dt);
+		}
+		return;
+	}
+
+	// On the road a story beat holds the world still like a panel; the dream on screen still eases in, and the
+	// view still turns to the place a note names.
+	if (level == LEVEL_ROUTE && DialogOpen())
+	{
+		time += dt;
+		prompt = "[E]  계속";
+		UpdateScreenFx(dt);
+		UpdateCamera(dt);
+		return;
+	}
 
 	// A landed blow holds the world still for a moment; drawing carries on, so the frozen frame reads.
 	if (hitStop > 0.0f)
@@ -71,9 +99,13 @@ void Game::Update(float dt, const bool* keys)
 	else
 		UpdateRoute(dt, keys);
 
+	// Before the effects, which read the pipe's tip off the posed hand.
+	UpdateAnimations(dt);
 	UpdateSurvival(dt);
 	UpdateScreenFx(dt);
 	UpdateFootprints();
+	UpdateWorldFx(dt);
+	UpdateWisps(dt);
 	UpdateCamera(dt);
 	scene.RemoveDestroyed();
 }
@@ -139,8 +171,42 @@ void Game::UpdatePlayer(float dt, const bool* keys)
 
 void Game::UpdateCamera(float dt)
 {
-	camera->SetPosition(LerpV(camera->Position(), player->Position(), 1.0f - expf(-6.0f * dt)));
-	camera->orthoHeight += (viewHeight - camera->orthoHeight) * (1.0f - expf(-10.0f * dt));
+	// A note naming a place turns the view to it, centred, while the note is read, then back to Hayul once it
+	// closes; both ways eased, over about seven tenths of a second.
+	bool reading = ReadingMemo() && memoMap > MEMO_ROAD;
+	if (reading) panMemo = memoMap;
+	placePan = Saturatef(placePan + (reading ? dt : -dt) * 1.4f);
+	if (placePan <= 0.0f) panMemo = -1;
+
+	Vec3 target = player->Position();
+	float height = viewHeight;
+
+	// The great tree stands far taller than the quarter view. Near it the view draws back and up until it takes
+	// in the tree from its roots to its crown, with Hayul kept near the bottom; zoomed in close, it stays on Hayul.
+	const Vec3& at = player->Position();
+	bool nearTree = level == LEVEL_ROUTE && DistXZ(at, routeMap.Sites().root) < kSanctuaryRadius + 12.0f;
+	treeView = Saturatef(treeView + (nearTree ? dt : -dt) * 0.6f);
+	float pull = SmoothStep(0.0f, 1.0f, treeView) * SmoothStep(kNearView + 4.0f, kFarView, viewHeight);
+	if (pull > 0.0f)
+	{
+		// Heights on screen, measured up from the tree's foot: the ground rises half a metre for each metre
+		// away from the eye, and anything standing up by cos(elevation) per metre of its height.
+		float yaw = camera->Yaw();
+		Vec3 away(-sinf(yaw), 0.0f, -cosf(yaw));
+		float sinEl = sinf(camera->elevation);
+		Vec3 fromRoot = at - routeMap.Sites().root;
+		float feet = sinEl * (fromRoot.x * away.x + fromRoot.z * away.z);
+		float low = Minf(feet - 3.5f, -4.5f);
+		float high = Maxf(feet + 3.0f, ModelOccluder(MODEL_GREAT_TREE).height * cosf(camera->elevation) + 1.0f);
+		float span = Clampf(high - low, viewHeight, kTreeView);
+		float middle = Minf((low + high) * 0.5f, low + span * 0.5f);
+		target = LerpV(target, at + away * ((middle - feet) / sinEl), pull);
+		height = Lerpf(viewHeight, span, pull);
+	}
+
+	if (panMemo >= 0) target = LerpV(target, MemoViewPoint(panMemo), SmoothStep(0.0f, 1.0f, placePan));
+	camera->SetPosition(LerpV(camera->Position(), target, 1.0f - expf(-6.0f * dt)));
+	camera->orthoHeight += (height - camera->orthoHeight) * (1.0f - expf(-10.0f * dt));
 }
 
 void Game::OnKeyDown(unsigned char key)
@@ -150,6 +216,24 @@ void Game::OnKeyDown(unsigned char key)
 	if (optionsOpen)
 	{
 		HandleOptionsKey(key);
+		return;
+	}
+
+	if (slotOpen)
+	{
+		HandleSlotKey(key);
+		return;
+	}
+
+	if (onTitle)
+	{
+		HandleTitleKey(key);
+		return;
+	}
+
+	if (pauseOpen)
+	{
+		HandlePauseKey(key);
 		return;
 	}
 
@@ -169,7 +253,7 @@ void Game::OnKeyDown(unsigned char key)
 
 	if (key == 27) // ESC
 	{
-		quit = true;
+		OpenPauseMenu();
 		return;
 	}
 
@@ -182,6 +266,16 @@ void Game::OnKeyDown(unsigned char key)
 
 	// While someone is talking or a letter is open, only E moves things on.
 	if (DialogOpen() || letterOpen) return;
+
+	if (key == 'm')
+	{
+		if (MapOwned())
+		{
+			mapOpen = true;
+			mapUnread = false;
+		}
+		return;
+	}
 
 	if (key == 'i')
 	{
@@ -218,6 +312,7 @@ void Game::OnKeyDown(unsigned char key)
 		player->rollCooldown = kRollCooldown;
 		player->rollAngle = 0.0f;
 		player->rollDir = Vec3(sinf(player->Yaw()), 0.0f, cosf(player->Yaw()));
+		audio.Play(SND_ROLL);
 		return;
 	}
 
@@ -235,11 +330,6 @@ void Game::OnKeyDown(unsigned char key)
 	else if (key == 'c') OpenStatPanel();
 }
 
-void Game::OnMouseDown()
-{
-	if (!statPanelOpen && level == LEVEL_ROUTE) Attack();
-}
-
 void Game::ZoomBy(float steps)
 {
 	// Scaled rather than stepped, so each notch feels the same near and far.
@@ -248,7 +338,8 @@ void Game::ZoomBy(float steps)
 
 void Game::SkipToRoute()
 {
-	if (level == LEVEL_ROUTE) return;
+	if (level == LEVEL_ROUTE || pauseOpen || slotOpen) return;
+	onTitle = false;
 
 	// Skipping the tutorial still sends you off with what the village would have given.
 	if (tutorial < TUT_LEAVE)
@@ -287,6 +378,13 @@ void Game::Render()
 	wp.driftX = windDriftX;
 	wp.driftZ = windDriftZ;
 	renderer->SetWeather(wp);
+	screenFx.tiltShift = SmoothStep(kFarView - 2.0f, kNearView, camera->orthoHeight);
+	// The lens keeps Hayul sharp, or the place a note has turned the view to.
+	screenFx.focus = player->Position() + Vec3(0.0f, 0.9f, 0.0f);
+	Vec3 placeAt;
+	float placeHeight;
+	if (panMemo >= 0 && MemoPlace(panMemo, placeAt, placeHeight))
+		screenFx.focus = LerpV(screenFx.focus, placeAt + Vec3(0.0f, placeHeight * 0.5f, 0.0f), SmoothStep(0.0f, 1.0f, placePan));
 	renderer->SetScreenFx(screenFx);
 	renderer->SetCutaway(player->Position(), cutaway);
 
@@ -295,7 +393,20 @@ void Game::Render()
 	camera->Apply(renderer);
 	camera->SetPosition(view);
 
-	if (level == LEVEL_ROUTE) PrepareChunkView();
+	if (level == LEVEL_ROUTE)
+	{
+		PrepareChunkView();
+		// While a find is held up, only it keeps its ring and its light; the place waits until the dialog closes.
+		if (outlineMemo >= 0)
+		{
+			OutlineMemoPlace(outlineMemo, showcaseRelic >= 0 ? 0.0f : outlineStrength);
+			if (outlineStrength < 0.01f)
+			{
+				OutlineMemoPlace(outlineMemo, 0.0f);
+				outlineMemo = -1;
+			}
+		}
+	}
 	GatherLights(view);
 	renderer->PlaceFireflyLights(Vec3(view.x, 0.0f, view.z));
 
@@ -312,6 +423,8 @@ void Game::Render()
 	scene.Draw(renderer, view);
 	DrawWisps();
 	DrawFootprints();
+	DrawLevelUpRings();
+	DrawRelicShowcase();
 
 	// Spores last: additive, and they should sit over everything. Rain beats them down.
 	renderer->DrawSpores(Vec3(view.x, 0.0f, view.z), Vec3(70.0f, 16.0f, 70.0f),
@@ -325,15 +438,24 @@ void Game::Render()
 	// Entering Route 32, the fog lifts off the road. Reaching town it swells for a breath, then lifts off the rooftops.
 	float townHaze = 0.0f;
 	if (townCardTimer >= 0.0f) townHaze = SmoothStep(0.0f, 0.8f, townCardTimer) * (1.0f - SmoothStep(0.8f, 5.0f, townCardTimer)) * 0.6f;
-	float haze = 0.08f + sporeExposure * 0.34f + routeIntroHaze * 0.7f + townHaze;
-	float vignette = 0.28f + sporeExposure * 0.42f;
+	// The title shows the village through a thicker morning mist, which lifts as play begins.
+	float haze = 0.08f + sporeExposure * 0.34f + routeIntroHaze * 0.7f + townHaze + TitleMist() * 0.28f;
+	float vignette = 0.28f + sporeExposure * 0.42f + TitleMist() * 0.12f;
 	renderer->DrawAtmosphere(vignette, haze, Vec3(0.42f, 0.70f, 0.62f));
 
-	if (level == LEVEL_VILLAGE)
+	hudLeftBottom = 0.0f;
+	hudRightBottom = 0.0f;
+	hudObjectiveRight = 0.0f;
+	hotspots.clear();
+	if (onTitle)
+		DrawTitleScreen();
+	else if (level == LEVEL_VILLAGE)
 		DrawVillageHud();
 	else
 		DrawRouteHud();
 
+	DrawPauseMenu();
+	DrawSlotPanel();
 	DrawFpsOverlay();
 	DrawOptionsPanel();
 	renderer->EndUI();
@@ -362,6 +484,13 @@ void Game::GatherLights(const Vec3& view)
 		Vec3 ground = LerpV(Vec3(0.42f, 0.48f, 0.36f), Vec3(0.90f, 0.92f, 0.95f), snowCover);
 		Vec3 bounce(1.00f * ground.x, 0.88f * ground.y, 0.68f * ground.z);
 		lights.push_back({ hit + Vec3(0.0f, 0.5f, 0.0f), bounce * 1.1f, 7.0f, -1.0f });
+	}
+
+	// A find held up mid-screen hangs far above the ground lights; one warm light of its own goes first.
+	if (showcaseRelic >= 0)
+	{
+		Vec3 toEye(sinf(camera->Yaw()), 0.6f, cosf(camera->Yaw()));
+		lights.push_back({ ShowcasePosition() + toEye * 2.5f, Vec3(1.00f, 0.86f, 0.62f) * 1.6f * showcaseFade, 9.0f, -100.0f });
 	}
 
 	std::vector<LanternActor*> lanterns;
@@ -420,9 +549,25 @@ void Game::GatherLights(const Vec3& view)
 void Game::DrawObjective(const char* text)
 {
 	float boxW = Maxf(430.0f, (float)renderer->TextWidth(text, false) + 40.0f);
-	renderer->DrawRectPx(18.0f, 18.0f, boxW, 62.0f, kHudPanel, 0.38f);
+	renderer->DrawPanelPx(18.0f, 18.0f, boxW, 62.0f, UI_MIST, kHudPanel, 0.38f);
 	renderer->DrawTexts(32, 40, "목표", kHudDim, false);
 	renderer->DrawTexts(32, 64, text, kHudInk, false);
+	hudLeftBottom = 18.0f + 62.0f;
+	hudObjectiveRight = 18.0f + boxW;
+}
+
+void Game::DrawHudLine(const char* text, const Vec3& color)
+{
+	hudLeftBottom += 24.0f;
+	if (UnderMemoMap(24.0f, hudLeftBottom - 18.0f, 360.0f, 24.0f)) return;
+	renderer->DrawTexts(32, (int)hudLeftBottom, text, color, false);
+}
+
+bool Game::UnderMemoMap(float x, float y, float w, float h) const
+{
+	float mx, my, mw, mh;
+	if (!MemoMapRect(mx, my, mw, mh)) return false;
+	return x < mx + mw && mx < x + w && y < my + mh && my < y + h;
 }
 
 void Game::DrawCommonHud(const char* help)
@@ -430,27 +575,39 @@ void Game::DrawCommonHud(const char* help)
 	const int w = renderer->GetWidth();
 	const int h = renderer->GetHeight();
 
-	renderer->DrawTexts(24, h - 62, "포자 노출", kHudDim, false);
-	renderer->DrawBarPx(24.0f, (float)h - 54.0f, 220.0f, 12.0f, sporeExposure,
-						Vec3(0.35f, 0.70f, 0.60f), Vec3(0.75f, 0.95f, 0.55f));
+	if (!UnderMemoMap(24.0f, (float)h - 78.0f, 220.0f, 38.0f))
+	{
+		renderer->DrawTexts(24, h - 62, "포자 노출", kHudDim, false);
+		renderer->DrawBarPx(24.0f, (float)h - 54.0f, 220.0f, 12.0f, sporeExposure,
+							Vec3(0.35f, 0.70f, 0.60f), Vec3(0.75f, 0.95f, 0.55f));
+	}
 
 	int helpWidth = renderer->TextWidth(help, false);
 	renderer->DrawTexts(w - helpWidth - 24, h - 24, help, kHudDim, false);
 
-	DrawWeatherHud();
-
 	if (!prompt.empty())
 	{
+		// Under the dialog box, which moves aside for her map.
+		int cx = w / 2;
+		if (DialogOpen())
+		{
+			float dx, dy, dw, dh;
+			DialogRect(dx, dy, dw, dh);
+			cx = (int)(dx + dw * 0.5f);
+		}
 		int tw = renderer->TextWidth(prompt.c_str(), true);
-		renderer->DrawRectPx((float)(w / 2 - tw / 2 - 18), (float)(h - 150), (float)(tw + 36), 40.0f, kHudPanel, 0.45f);
-		renderer->DrawTexts(w / 2 - tw / 2, h - 123, prompt.c_str(), kHudAccent, true);
+		float tagX = (float)(cx - tw / 2 - 18);
+		bool over = MouseOver(tagX, (float)(h - 150), (float)(tw + 36), 40.0f);
+		renderer->DrawPanelPx(tagX, (float)(h - 150), (float)(tw + 36), 40.0f, UI_TAG, kHudPanel, over ? 0.7f : 0.45f);
+		renderer->DrawTexts(cx - tw / 2, h - 123, prompt.c_str(), over ? kHudInk : kHudAccent, true);
+		AddHotspot(tagX, (float)(h - 150), (float)(tw + 36), 40.0f, 'e');
 	}
 
 	if (messageTimer > 0.0f && !message.empty())
 	{
 		float alpha = Saturatef(messageTimer);
 		int tw = renderer->TextWidth(message.c_str(), false);
-		renderer->DrawRectPx((float)(w / 2 - tw / 2 - 20), (float)(h - 100), (float)(tw + 40), 36.0f,
+		renderer->DrawPanelPx((float)(w / 2 - tw / 2 - 20), (float)(h - 100), (float)(tw + 40), 36.0f, UI_BAND,
 							 Vec3(0.02f, 0.04f, 0.04f), 0.55f * alpha);
 		renderer->DrawTexts(w / 2 - tw / 2, h - 77, message.c_str(), kHudInk, false);
 	}
