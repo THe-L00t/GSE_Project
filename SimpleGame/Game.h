@@ -106,6 +106,8 @@ struct StoryBeat
 	int  relic = -1;        // the find shown in the middle of the screen while it is told
 	int  memo = -1;         // the note on her map it reads; the map is held up beside it
 	bool follows = false;   // opens as soon as the dialog before it closes, without waiting for quiet
+	bool look = false;      // the view turns to lookAt while it is told, as it does for a note's place
+	Vec3 lookAt;
 };
 
 // A line said over play, without stopping it.
@@ -420,7 +422,12 @@ private:
 	bool HomeComplete() const;
 	void PlaceHomeSafePoint();                 // the long sleep ends at home once the tree is reached
 	void QueueBeat(StoryBeat beat);            // opens now, or as soon as the dialog on screen closes
-	void PlaceNeighbors();                     // Dohyeon and Yeoul, who came to the tree before Hayul
+	void PlaceNeighbors();                     // Dohyeon under the tree; Yeoul where her part of the story has her
+	void PlaceYeoul();
+	void UpdateYeoul(float dt);                // met at the city's edge, she leads Hayul to the parents and the tree
+	bool WalkNpc(NpcActor& n, const Vec3& to, float dt);   // a step toward `to`, waiting for Hayul; true once there
+	Vec3 YeoulEdgeSpot() const;
+	Vec3 YeoulHomeSpot() const;
 	void TalkToNeighbor(int who);
 	static const char* NeighborName(int who);
 
@@ -649,6 +656,15 @@ private:
 	bool  neighborMet[kNeighborCount] = {};
 	int   neighborTalks[kNeighborCount] = {};      // talks since the first, to turn through what they say
 	bool  neighborsSeen = false;
+	// Yeoul's way (ContentDesign.md 6.7): 0 at the city's edge, 1 leading to the parents, 2 waiting there,
+	// 3 leading on to the tree, 4 at home under it.
+	int   yeoulStage = 0;
+	float yeoulTimer = 0.0f;
+	int   yeoulTip = 0;               // the next of her tips said on the way
+	float npcStuck = 0.0f;            // seconds a walking neighbour has made no headway
+	bool  beatLook = false;           // the open beat has turned the view to beatLookAt
+	Vec3  beatLookAt;
+	float lookPan = 0.0f;             // [0,1] how far the view has gone to it
 
 	CharacterStats stats;
 	float health = 76.0f;

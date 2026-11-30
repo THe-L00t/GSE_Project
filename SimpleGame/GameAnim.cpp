@@ -279,7 +279,8 @@ void Game::AnimateNeighbors(float dt)
 			a.SetTime(n->phase);
 		}
 		bool talking = DialogOpen() && dialogSpeaker == NeighborName(i) && HasClip(a, "talk");
-		Loop(a, talking ? "talk" : "idle", 0.3f, 1.0f, dt);
+		bool walking = n->walking && HasClip(a, "walk");
+		Loop(a, walking ? "walk" : (talking ? "talk" : "idle"), 0.2f, 1.0f, dt);
 	}
 }
 

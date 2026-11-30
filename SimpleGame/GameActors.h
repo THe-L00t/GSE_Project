@@ -164,6 +164,7 @@ public:
 	float phase = 0.0f;
 	Animator anim;
 	float yawnTimer = 6.0f;       // the spores make her yawn now and then
+	bool  walking = false;        // on her way somewhere this update (Yeoul leading through the city)
 };
 
 enum ForageKind

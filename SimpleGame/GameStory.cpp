@@ -197,6 +197,8 @@ void Game::OpenBeat(const StoryBeat& beat)
 		showcaseRelic = beat.relic;
 		showcaseFade = 0.0f;
 	}
+	beatLook = beat.look;
+	if (beat.look) beatLookAt = beat.lookAt;
 	if (beat.memo < 0) return;
 
 	// A note is read off her map, so the map is held up beside it, on the side away from the place it names.

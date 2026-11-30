@@ -133,6 +133,12 @@ void Game::StartRoute(uint64_t seed)
 		neighborTalks[i] = 0;
 	}
 	neighborsSeen = false;
+	yeoulStage = 0;
+	yeoulTimer = 0.0f;
+	yeoulTip = 0;
+	npcStuck = 0.0f;
+	beatLook = false;
+	lookPan = 0.0f;
 	BuildHome();
 	chunkActors.clear();
 	chunkStates.clear();
@@ -353,7 +359,8 @@ void Game::UpdateGuide()
 		break;
 
 	case GUIDE_ROOT:
-		if (rootReached) SetGuide(GUIDE_HOME);
+		// The home's own words come first; its goal only once they are said.
+		if (rootReached && !DialogOpen() && storyQueue.empty()) SetGuide(GUIDE_HOME);
 		break;
 
 	case GUIDE_HOME:

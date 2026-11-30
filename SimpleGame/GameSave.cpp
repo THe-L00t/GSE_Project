@@ -418,6 +418,7 @@ bool Game::SaveToSlot(int slot)
 	WriteBools(file, "neighborMet", neighborMet, kNeighborCount);
 	WriteInts(file, "neighborTalks", neighborTalks, kNeighborCount);
 	fprintf(file, "neighborsSeen=%d\n", neighborsSeen ? 1 : 0);
+	fprintf(file, "yeoulStage=%d\nyeoulTip=%d\n", yeoulStage, yeoulTip);
 
 	fprintf(file, "timeOfDay=%.9g\nseason=%d\nseasonDay=%d\nweather=%d\nweatherTimer=%.9g\n", timeOfDay, season, seasonDay, weather, weatherTimer);
 	fprintf(file, "snowCover=%.9g\nwetness=%.9g\n", snowCover, wetness);
@@ -532,6 +533,11 @@ bool Game::LoadFromSlot(int slot)
 	FieldBools(f, "neighborMet", neighborMet, kNeighborCount);
 	FieldInts(f, "neighborTalks", neighborTalks, kNeighborCount);
 	neighborsSeen = FieldBool(f, "neighborsSeen");
+	// Saves from before Yeoul was met in the city (v0.11 until 11-30) have no stage: under the tree if it was reached.
+	yeoulStage = FieldInt(f, "yeoulStage", rootReached ? 4 : 0, 0, 4);
+	if (rootReached) yeoulStage = 4;
+	yeoulTip = FieldInt(f, "yeoulTip", 0, 0, 16);
+	yeoulTimer = 0.0f;
 	RefreshHomeLooks();
 
 	timeOfDay = Clampf(FieldFloat(f, "timeOfDay", timeOfDay), 0.0f, 0.999f);
@@ -564,6 +570,7 @@ bool Game::LoadFromSlot(int slot)
 	player->SetYaw(FieldFloat(f, "yaw", 0.0f));
 	camera->SetPosition(player->Position());
 	camera->orthoHeight = viewHeight;
+	PlaceYeoul();
 	StreamChunks();
 	UpdateChunkActivation();
 

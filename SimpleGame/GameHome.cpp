@@ -95,9 +95,10 @@ namespace
 	const float kNeighborFront[2] = { 11.0f, 18.0f };
 	const float kNeighborSide[2] = { -14.0f, 15.0f };
 
+	// Yeoul has brought Hayul here; the one waiting under the tree is the grown-up she talked of.
 	const char* kNeighborSeenLines[] =
 	{
-		"(나무 밑에 사람이 있다. 할머니 말고는 처음 보는, 깨어 있는 사람이.)",
+		"(나무 밑에 어른 하나가 서 있다. 여울이 손을 흔든다. \"도현 아저씨!\")",
 	};
 
 	// The dialog box draws each line as one row, so none is longer than the widest the village already has.
@@ -136,6 +137,19 @@ namespace
 		"그래서 난 포자가 하나도 안 졸려.",
 		"(손바닥에 내려앉은 포자를 후 불어 날린다.)",
 		"얘네는 나무한테 가는 길이야. 길만 안 막으면 괜찮아.",
+		"너도 나무한테 가는 거지? 나 길 알아. 따라와!",
+	};
+	// Met at the city's edge (2026-11-30), she walks ahead; by the parents she stops and lets Hayul go on alone.
+	const char* kYeoulStop[] =
+	{
+		"(여울이 걸음을 멈추고, 앞쪽을 가리킨다.) ...저기, 누가 자고 있어.",
+		"나 여기서 기다릴게.",
+	};
+	const char* kYeoulSleeve[] =
+	{
+		"(여울이 다가와 하율 소매 끝을 살짝 잡는다.)",
+		"...우리 엄마 아빠도 자. 그래도 나는 매일 가서 얘기해.",
+		"같이 가자. 나무가 기다려.",
 	};
 	// What she knows of living in the spores, each of it true of the world: water, rain, a held breath, a lantern.
 	const char* kYeoulTips[] =
@@ -210,6 +224,166 @@ void Game::PlaceNeighbors()
 		n->SetYaw(kPi * 0.25f + turn[i]);
 		neighborNpc[i] = n;
 	}
+	PlaceYeoul();
+}
+
+Vec3 Game::YeoulHomeSpot() const
+{
+	const float k = 0.70710678f;
+	return routeMap.Sites().root + Vec3((kNeighborFront[1] + kNeighborSide[1]) * k, 0.0f, (kNeighborFront[1] - kNeighborSide[1]) * k);
+}
+
+Vec3 Game::YeoulEdgeSpot() const
+{
+	// Where the way in from the town meets the sleeping city, a few steps to the side of it.
+	const StorySites& s = routeMap.Sites();
+	Vec3 side(s.toTown.z, 0.0f, -s.toTown.x);
+	return s.root + s.toTown * ((float)kCityChunks * kChunkSize - 10.0f) + side * 3.0f;
+}
+
+void Game::PlaceYeoul()
+{
+	NpcActor* n = neighborNpc[1];
+	if (n == nullptr) return;
+	if (yeoulStage >= 4)
+	{
+		n->SetPosition(YeoulHomeSpot());
+		n->SetYaw(kPi * 0.25f - 0.5f);
+	}
+	else if (yeoulStage == 0)
+	{
+		n->SetPosition(YeoulEdgeSpot());
+		n->SetYaw(atan2f(routeMap.Sites().toTown.x, routeMap.Sites().toTown.z));
+	}
+	else
+	{
+		// On the way with Hayul: a step behind, wherever that is now.
+		n->SetPosition(player->Position() - Vec3(sinf(player->Yaw()), 0.0f, cosf(player->Yaw())) * 2.0f);
+	}
+}
+
+bool Game::WalkNpc(NpcActor& n, const Vec3& to, float dt)
+{
+	Vec3 pos = n.Position();
+	Vec3 d(to.x - pos.x, 0.0f, to.z - pos.z);
+	float left = Length(d);
+	n.walking = false;
+	if (left < 0.4f) return true;
+
+	// Ahead of Hayul by a few steps; one who falls behind is waited for, facing back.
+	float behind = DistXZ(player->Position(), pos);
+	if (behind > 9.0f)
+	{
+		Vec3 back = player->Position() - pos;
+		n.SetYaw(atan2f(back.x, back.z));
+		return false;
+	}
+	float speed = behind < 4.0f ? 3.0f : 2.4f;
+	Vec3 from = pos;
+	pos = pos + d * (Minf(speed * dt, left) / left);
+	ResolveRouteCollisions(pos, n.collider.radius);
+
+	// Caught on a corner the steering cannot get round: after a few seconds she simply catches up behind Hayul.
+	npcStuck = DistXZ(pos, from) < speed * dt * 0.25f ? npcStuck + dt : 0.0f;
+	if (npcStuck > 4.0f)
+	{
+		npcStuck = 0.0f;
+		pos = player->Position() - Vec3(sinf(player->Yaw()), 0.0f, cosf(player->Yaw())) * 2.0f;
+	}
+	n.SetPosition(pos);
+	n.SetYaw(atan2f(d.x, d.z));
+	n.walking = true;
+	return false;
+}
+
+void Game::UpdateYeoul(float dt)
+{
+	NpcActor* n = neighborNpc[1];
+	if (n == nullptr) return;
+	const StorySites& s = routeMap.Sites();
+	const Vec3& pos = player->Position();
+	n->walking = false;
+
+	// However the way was taken (F5, a load, a long sleep), she is never left behind what has happened.
+	if (rootReached && yeoulStage < 3)
+	{
+		yeoulStage = 3;
+		PlaceYeoul();
+	}
+	else if (parentsFound && yeoulStage < 2)
+	{
+		yeoulStage = 2;
+		yeoulTimer = 0.0f;
+		PlaceYeoul();
+	}
+
+	switch (yeoulStage)
+	{
+	case 0:
+		if (deathTimer < 0.0f && !DialogOpen() && DistXZ(pos, n->Position()) < 18.0f && PlaceInSight(n->Position(), 1.2f))
+		{
+			Vec3 d = pos - n->Position();
+			n->SetYaw(atan2f(d.x, d.z));
+			neighborMet[1] = true;
+			yeoulStage = 1;
+			yeoulTimer = 0.0f;
+			QueueBeat(MakeBeat("여울", kYeoulMeet, LineCount(kYeoulMeet)));
+		}
+		break;
+
+	case 1:
+	{
+		if (DialogOpen()) break;
+		Vec3 stop = s.parents + s.toTown * 10.0f;
+		if (WalkNpc(*n, stop, dt))
+		{
+			Vec3 d = s.parents - n->Position();
+			n->SetYaw(atan2f(d.x, d.z));
+			if (DistXZ(pos, n->Position()) < 8.0f)
+			{
+				QueueBeat(MakeBeat("여울", kYeoulStop, LineCount(kYeoulStop)));
+				yeoulStage = 2;
+				yeoulTimer = 0.0f;
+			}
+			break;
+		}
+		// What she knows of the spores, one thing at a time as they walk.
+		yeoulTimer += dt;
+		if (n->walking && yeoulTimer > 9.0f && yeoulTip < LineCount(kYeoulTips))
+		{
+			yeoulTimer = 0.0f;
+			const char* tip[] = { kYeoulTips[yeoulTip++] };
+			Narrate("여울", tip, 1);
+		}
+		break;
+	}
+
+	case 2:
+		// The parents told, a few quiet seconds, then her hand on Hayul's sleeve.
+		if (!parentsFound || DialogOpen() || !storyQueue.empty()) break;
+		yeoulTimer += dt;
+		if (yeoulTimer < 3.0f) break;
+		{
+			Vec3 d = pos - n->Position();
+			n->SetYaw(atan2f(d.x, d.z));
+			if (DistXZ(pos, n->Position()) > 6.0f) n->SetPosition(pos - Vec3(sinf(player->Yaw()), 0.0f, cosf(player->Yaw())) * 2.5f);
+		}
+		QueueBeat(MakeBeat("여울", kYeoulSleeve, LineCount(kYeoulSleeve)));
+		yeoulStage = 3;
+		break;
+
+	case 3:
+		if (DialogOpen()) break;
+		if (WalkNpc(*n, YeoulHomeSpot(), dt) || (rootReached && DistXZ(n->Position(), YeoulHomeSpot()) > 60.0f))
+		{
+			yeoulStage = 4;
+			PlaceYeoul();
+		}
+		break;
+
+	default:
+		break;
+	}
 }
 
 const char* Game::NeighborName(int who)
@@ -230,7 +404,8 @@ void Game::TalkToNeighbor(int who)
 		neighborMet[who] = true;
 		if (who == 1)
 		{
-			OpenBeat(MakeBeat("여울", kYeoulMeet, LineCount(kYeoulMeet)));
+			// Only when the city's meeting was passed by (F5): under the tree she does not ask Hayul to follow.
+			OpenBeat(MakeBeat("여울", kYeoulMeet, LineCount(kYeoulMeet) - 1));
 			return;
 		}
 
@@ -326,11 +501,11 @@ void Game::UpdateHome(float dt)
 	float toRoot = DistXZ(pos, s.root);
 	float gameDt = dt * timeScale;
 
-	// The two under the tree are drawn and moved only within sight of it.
-	for (int i = 0; i < kNeighborCount; ++i)
-	{
-		if (neighborNpc[i]) neighborNpc[i]->visible = toRoot < kSanctuaryRadius + 80.0f;
-	}
+	// The two under the tree are drawn and moved only within sight of it; Yeoul, still out in the city, only near Hayul.
+	if (neighborNpc[0]) neighborNpc[0]->visible = toRoot < kSanctuaryRadius + 80.0f;
+	if (neighborNpc[1])
+		neighborNpc[1]->visible = yeoulStage >= 4 ? toRoot < kSanctuaryRadius + 80.0f : DistXZ(pos, neighborNpc[1]->Position()) < 60.0f;
+	if (deathTimer < 0.0f) UpdateYeoul(dt);
 
 	// The spores drift thicker the nearer the tree, and are gone under it.
 	float field = SporeField(pos);
@@ -372,7 +547,10 @@ void Game::UpdateHome(float dt)
 		if (!parentsFound && DistXZ(pos, s.parents) < 7.0f && PlaceInSight(s.parents, 0.6f))
 		{
 			parentsFound = true;
-			QueueBeat(MakeBeat("하율", kParentsLines, 3));
+			StoryBeat parents = MakeBeat("하율", kParentsLines, 3);
+			parents.look = true;
+			parents.lookAt = s.parents;
+			QueueBeat(parents);
 		}
 
 		if (!rootReached && toRoot < kSanctuaryRadius)
@@ -387,16 +565,14 @@ void Game::UpdateHome(float dt)
 			AddInsight(2, "큰 나무는 포자를 들이쉰다. 그 그늘 아래는 맑다.");
 		}
 
-		// Once the tree's own words are said, the first sight of someone awake under it.
+		// Once the tree's own words are said, the first sight of the grown-up waiting under it.
 		if (rootReached && !neighborsSeen && !DialogOpen() && storyQueue.empty())
 		{
-			for (int i = 0; i < kNeighborCount; ++i)
+			NpcActor* n = neighborNpc[0];
+			if (n && DistXZ(pos, n->Position()) < 18.0f && PlaceInSight(n->Position(), 1.6f))
 			{
-				NpcActor* n = neighborNpc[i];
-				if (n == nullptr || DistXZ(pos, n->Position()) > 18.0f || !PlaceInSight(n->Position(), 1.6f)) continue;
 				neighborsSeen = true;
 				Narrate("하율", kNeighborSeenLines, 1);
-				break;
 			}
 		}
 	}
@@ -805,12 +981,14 @@ void Game::SkipToNextSite()
 	if (townReached && DistXZ(pos, wallSpot) < 4.0f) townWallRead = true;
 	if (DistXZ(pos, ridgeSpot) < 4.0f) ridgeClimbed = true;
 	if (DistXZ(pos, parentsSpot) < 4.0f) parentsFound = true;
+	const Vec3 yeoulSpot = YeoulEdgeSpot() + s.toTown * 8.0f;
+	if (yeoulStage == 0 && DistXZ(pos, yeoulSpot) < 4.0f) yeoulStage = 1;
 
 	// The tree is reached inside its clear air, in front of the home, where the long sleep will end from then on.
-	const Vec3 spots[5] = { TownGatePos() + Vec3(0.0f, 0.0f, 4.0f), wallSpot, ridgeSpot, parentsSpot, HomeSpotFront(HOME_SHELTER) + kFront * 0.8f };
-	const char* names[5] = { "은행나무 읍내 입구로", "학교 담벼락으로", "송전탑 능선으로", "부모님 자리로", "큰 나무 밑, 부모님이 짓다 만 집 앞으로" };
-	int next = !townReached ? 0 : !townWallRead ? 1 : !ridgeClimbed ? 2 : !parentsFound ? 3 : !rootReached ? 4 : 5;
-	if (next >= 5)
+	const Vec3 spots[6] = { TownGatePos() + Vec3(0.0f, 0.0f, 4.0f), wallSpot, ridgeSpot, yeoulSpot, parentsSpot, HomeSpotFront(HOME_SHELTER) + kFront * 0.8f };
+	const char* names[6] = { "은행나무 읍내 입구로", "학교 담벼락으로", "송전탑 능선으로", "잠든 도시 가장자리, 여울에게로", "부모님 자리로", "큰 나무 밑, 부모님이 짓다 만 집 앞으로" };
+	int next = !townReached ? 0 : !townWallRead ? 1 : !ridgeClimbed ? 2 : (yeoulStage == 0 && !parentsFound) ? 3 : !parentsFound ? 4 : !rootReached ? 5 : 6;
+	if (next >= 6)
 	{
 		ShowMessage("(시연용) 더 건너뛸 이야기 장소가 없다.", 2.0f);
 		return;

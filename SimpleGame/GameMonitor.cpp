@@ -68,10 +68,11 @@ std::string Game::MonitorJson() const
 	int built = 0;
 	for (int i = 0; i < kHomeProjects; ++i) built += homeBuilt[i] ? 1 : 0;
 	Append(out, "\"story\":{\"root\":[%.0f,%.0f],\"ridge\":[%.0f,%.0f],\"parents\":[%.0f,%.0f],\"wallRead\":%s,\"ridgeClimbed\":%s,"
-				"\"cityEntered\":%s,\"parentsFound\":%s,\"rootReached\":%s,\"homeBuilt\":%d,\"settled\":%s},",
+				"\"cityEntered\":%s,\"parentsFound\":%s,\"rootReached\":%s,\"homeBuilt\":%d,\"settled\":%s,\"yeoulStage\":%d,\"yeoul\":[%.1f,%.1f]},",
 		   sites.root.x, sites.root.z, sites.ridge.x, sites.ridge.z, sites.parents.x, sites.parents.z,
 		   townWallRead ? "true" : "false", ridgeClimbed ? "true" : "false", cityEntered ? "true" : "false",
-		   parentsFound ? "true" : "false", rootReached ? "true" : "false", built, settled ? "true" : "false");
+		   parentsFound ? "true" : "false", rootReached ? "true" : "false", built, settled ? "true" : "false", yeoulStage,
+		   neighborNpc[1] ? neighborNpc[1]->Position().x : 0.0f, neighborNpc[1] ? neighborNpc[1]->Position().z : 0.0f);
 
 	Append(out, "\"perf\":{\"fps\":%.1f,\"lowFps\":%.1f,\"worstMs\":%.1f,\"updateMs\":%.2f,\"renderMs\":%.2f,"
 				"\"gpuShadow\":%.2f,\"gpuScene\":%.2f,\"gpuPost\":%.2f,\"gpuUi\":%.2f,\"drawCalls\":%d,\"spikes\":%d},",

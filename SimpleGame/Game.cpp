@@ -207,6 +207,11 @@ void Game::UpdateCamera(float dt)
 	}
 
 	if (panMemo >= 0) target = LerpV(target, MemoViewPoint(panMemo), SmoothStep(0.0f, 1.0f, placePan));
+
+	// A beat that names someone lying there turns the view to them in the same way, and back once it closes.
+	if (!DialogOpen()) beatLook = false;
+	lookPan = Saturatef(lookPan + (beatLook ? dt : -dt) * 1.4f);
+	if (lookPan > 0.0f) target = LerpV(target, beatLookAt, SmoothStep(0.0f, 1.0f, lookPan));
 	camera->SetPosition(LerpV(camera->Position(), target, 1.0f - expf(-6.0f * dt)));
 	camera->orthoHeight += (height - camera->orthoHeight) * (1.0f - expf(-10.0f * dt));
 }
@@ -389,6 +394,7 @@ void Game::Render()
 	float placeHeight;
 	if (panMemo >= 0 && MemoPlace(panMemo, placeAt, placeHeight))
 		screenFx.focus = LerpV(screenFx.focus, placeAt + Vec3(0.0f, placeHeight * 0.5f, 0.0f), SmoothStep(0.0f, 1.0f, placePan));
+	if (lookPan > 0.0f) screenFx.focus = LerpV(screenFx.focus, beatLookAt + Vec3(0.0f, 0.4f, 0.0f), SmoothStep(0.0f, 1.0f, lookPan));
 	renderer->SetScreenFx(screenFx);
 	renderer->SetCutaway(player->Position(), cutaway);
 
