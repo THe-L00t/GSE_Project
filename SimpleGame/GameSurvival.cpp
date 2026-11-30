@@ -289,6 +289,7 @@ void Game::DrawBagPanel()
 	const int h = renderer->GetHeight();
 
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.55f);
+	HoldClicks();
 
 	float pw = 560.0f, ph = 390.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
@@ -343,7 +344,8 @@ void Game::DrawBagPanel()
 	sprintf_s(buf, sizeof(buf), "자연 이해도 %d     유물 %d / %d", natureInsight, relics, kRelicCount);
 	renderer->DrawTexts(x, y, buf, kHudAccent, false);
 
-	renderer->DrawTexts(x, (int)(py + ph) - 22, "[I] 닫기", kHudAccent, false);
+	const KeyHint help[] = { { "[I] 닫기", 'i' } };
+	DrawKeyHints(x, (int)(py + ph) - 22, help, 1, kHudAccent);
 }
 
 void Game::DrawJournalPanel()
@@ -354,6 +356,7 @@ void Game::DrawJournalPanel()
 	const int h = renderer->GetHeight();
 
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.55f);
+	HoldClicks();
 
 	float pw = 760.0f, ph = 470.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
@@ -363,8 +366,10 @@ void Game::DrawJournalPanel()
 
 	int x = (int)px + 36;
 	int y = (int)py + 44;
-	renderer->DrawTexts(x, (int)(py + ph) - 18, "[B] 닫기", kHudAccent, false);
-	renderer->DrawTexts(x + 120, (int)(py + ph) - 18, journalPage == 0 ? "[Tab] 할머니의 지도" : "[Tab] 유물 도감", kHudDim, false);
+	const KeyHint closeHint[] = { { "[B] 닫기", 'b' } };
+	DrawKeyHints(x, (int)(py + ph) - 18, closeHint, 1, kHudAccent);
+	const KeyHint page[] = { { journalPage == 0 ? "[Tab] 할머니의 지도" : "[Tab] 유물 도감", '\t' } };
+	DrawKeyHints(x + 120, (int)(py + ph) - 18, page, 1, kHudDim);
 
 	if (journalPage == 1)
 	{

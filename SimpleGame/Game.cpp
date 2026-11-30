@@ -330,11 +330,6 @@ void Game::OnKeyDown(unsigned char key)
 	else if (key == 'c') OpenStatPanel();
 }
 
-void Game::OnMouseDown()
-{
-	if (!statPanelOpen && !pauseOpen && !slotOpen && level == LEVEL_ROUTE && !DialogOpen()) Attack();
-}
-
 void Game::ZoomBy(float steps)
 {
 	// Scaled rather than stepped, so each notch feels the same near and far.
@@ -451,6 +446,7 @@ void Game::Render()
 	hudLeftBottom = 0.0f;
 	hudRightBottom = 0.0f;
 	hudObjectiveRight = 0.0f;
+	hotspots.clear();
 	if (onTitle)
 		DrawTitleScreen();
 	else if (level == LEVEL_VILLAGE)
@@ -600,8 +596,11 @@ void Game::DrawCommonHud(const char* help)
 			cx = (int)(dx + dw * 0.5f);
 		}
 		int tw = renderer->TextWidth(prompt.c_str(), true);
-		renderer->DrawPanelPx((float)(cx - tw / 2 - 18), (float)(h - 150), (float)(tw + 36), 40.0f, UI_TAG, kHudPanel, 0.45f);
-		renderer->DrawTexts(cx - tw / 2, h - 123, prompt.c_str(), kHudAccent, true);
+		float tagX = (float)(cx - tw / 2 - 18);
+		bool over = MouseOver(tagX, (float)(h - 150), (float)(tw + 36), 40.0f);
+		renderer->DrawPanelPx(tagX, (float)(h - 150), (float)(tw + 36), 40.0f, UI_TAG, kHudPanel, over ? 0.7f : 0.45f);
+		renderer->DrawTexts(cx - tw / 2, h - 123, prompt.c_str(), over ? kHudInk : kHudAccent, true);
+		AddHotspot(tagX, (float)(h - 150), (float)(tw + 36), 40.0f, 'e');
 	}
 
 	if (messageTimer > 0.0f && !message.empty())

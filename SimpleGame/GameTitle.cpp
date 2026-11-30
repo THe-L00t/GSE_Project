@@ -142,9 +142,10 @@ void Game::DrawTitleScreen()
 		if (chosen)
 			renderer->DrawPanelPx((float)w * 0.5f - 120.0f, (float)y - 27.0f, 240.0f, 38.0f, UI_SELECT, Vec3(0.25f, 0.40f, 0.34f), 0.5f * menu);
 		renderer->DrawTexts(w / 2 - itemWidth / 2, y, kTitleItems[i], chosen ? kHudAccent : kHudInk, true, menu * (chosen ? 1.0f : 0.7f));
+		if (titleLeave < 0.0f) AddHotspot((float)w * 0.5f - 120.0f, (float)y - 27.0f, 240.0f, 38.0f, 'e', 0, &titleCursor, i);
 	}
 
-	const char* help = "W/S 고르기    E 선택    ESC 끝내기";
-	int helpWidth = renderer->TextWidth(help, false);
-	renderer->DrawTexts(w / 2 - helpWidth / 2, h - 32, help, kHudDim, false, menu);
+	const KeyHint help[] = { { "W/S·마우스 고르기", 0 }, { "E·클릭 선택", 'e' }, { "ESC 끝내기", 27 } };
+	int helpWidth = KeyHintsWidth(help, 3);
+	DrawKeyHints(w / 2 - helpWidth / 2, h - 32, help, 3, kHudDim, menu);
 }

@@ -877,6 +877,7 @@ void Game::DrawStatPanel()
 	const int h = renderer->GetHeight();
 
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.55f);
+	HoldClicks();
 
 	float pw = 640.0f, ph = 380.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
@@ -909,6 +910,7 @@ void Game::DrawStatPanel()
 		bool selected = (i == statCursor);
 		if (selected)
 			renderer->DrawPanelPx((float)x - 14.0f, (float)y - 18.0f, pw - 44.0f, 26.0f, UI_SELECT, Vec3(0.25f, 0.40f, 0.34f), 0.45f);
+		AddHotspot((float)x - 14.0f, (float)y - 20.0f, pw - 44.0f, 30.0f, 'd', 'a', &statCursor, i);
 
 		// Columns sit at fixed offsets: the font is proportional, so padding with spaces would not line up.
 		Vec3 color = selected ? kHudInk : kHudDim;
@@ -946,5 +948,6 @@ void Game::DrawStatPanel()
 	if (level == LEVEL_ROUTE && (guide == GUIDE_ASSIGN_STATS || guide == GUIDE_ASSIGN_AGAIN))
 		renderer->DrawTexts(x, (int)(py + ph) - 48, "팁: D를 몇 번 눌러 오른쪽 숫자가 어떻게 바뀌는지 보라.", kHudDim, false);
 
-	renderer->DrawTexts(x, (int)(py + ph) - 22, "W/S 선택    D 올리기    A 내리기    E 확정    C 닫기", kHudAccent, false);
+	const KeyHint help[] = { { "W/S 선택", 0 }, { "D·클릭 올리기", 0 }, { "A·오른쪽 클릭 내리기", 0 }, { "E 확정", 'e' }, { "C 닫기", 'c' } };
+	DrawKeyHints(x, (int)(py + ph) - 22, help, 5, kHudAccent);
 }

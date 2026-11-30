@@ -159,6 +159,7 @@ void Game::DrawOptionsPanel()
 	const int h = renderer->GetHeight();
 
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.55f);
+	HoldClicks();
 
 	float pw = 600.0f, ph = 530.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
@@ -193,6 +194,8 @@ void Game::DrawOptionsPanel()
 		bool selected = r == optionsCursor;
 		if (selected)
 			renderer->DrawPanelPx((float)x - 14.0f, (float)y - 18.0f, pw - 44.0f, 26.0f, UI_SELECT, Vec3(0.25f, 0.40f, 0.34f), 0.45f);
+		// A click turns the row on to its next choice, the right button back to the one before.
+		AddHotspot((float)x - 14.0f, (float)y - 20.0f, pw - 44.0f, 30.0f, 'd', 'a', &optionsCursor, r);
 
 		Vec3 color = selected ? kHudInk : kHudDim;
 		renderer->DrawTexts(x + 16, y, kRowNames[r], color, false);
@@ -201,7 +204,8 @@ void Game::DrawOptionsPanel()
 	}
 
 	renderer->DrawTexts(x, (int)(py + ph) - 52, kAudioCredit, kHudDim, false);
-	renderer->DrawTexts(x, (int)(py + ph) - 22, "W/S 선택    A/D 바꾸기    F4·E 닫기 (저장)", kHudAccent, false);
+	const KeyHint help[] = { { "W/S 선택", 0 }, { "A/D·클릭 바꾸기", 0 }, { "F4·E 닫기 (저장)", 'e' } };
+	DrawKeyHints(x, (int)(py + ph) - 22, help, 3, kHudAccent);
 }
 
 void Game::DrawFpsOverlay()

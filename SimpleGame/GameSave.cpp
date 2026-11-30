@@ -583,6 +583,7 @@ void Game::DrawPauseMenu()
 	const int w = renderer->GetWidth();
 	const int h = renderer->GetHeight();
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.5f);
+	HoldClicks();
 
 	float pw = 380.0f, ph = 380.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
@@ -601,6 +602,7 @@ void Game::DrawPauseMenu()
 			renderer->DrawPanelPx(px + 40.0f, (float)y - 27.0f, pw - 80.0f, 38.0f, UI_SELECT, Vec3(0.25f, 0.40f, 0.34f), 0.5f);
 		int tw = renderer->TextWidth(kPauseItems[i], true);
 		renderer->DrawTexts(w / 2 - tw / 2, y, kPauseItems[i], chosen ? kHudAccent : kHudInk, true, chosen ? 1.0f : 0.7f);
+		AddHotspot(px + 40.0f, (float)y - 27.0f, pw - 80.0f, 38.0f, 'e', 0, &pauseCursor, i);
 		y += 44;
 	}
 
@@ -609,8 +611,8 @@ void Game::DrawPauseMenu()
 		int tw = renderer->TextWidth(pauseNote.c_str(), false);
 		renderer->DrawTexts(w / 2 - tw / 2, (int)(py + ph) - 46, pauseNote.c_str(), kHudAccent, false);
 	}
-	const char* help = "W/S 고르기    E 선택    ESC 돌아가기";
-	renderer->DrawTexts(w / 2 - renderer->TextWidth(help, false) / 2, (int)(py + ph) - 18, help, kHudDim, false);
+	const KeyHint help[] = { { "W/S 고르기", 0 }, { "E 선택", 'e' }, { "ESC 돌아가기", 27 } };
+	DrawKeyHints(w / 2 - KeyHintsWidth(help, 3) / 2, (int)(py + ph) - 18, help, 3, kHudDim);
 }
 
 void Game::DrawSlotPanel()
@@ -620,6 +622,7 @@ void Game::DrawSlotPanel()
 	const int w = renderer->GetWidth();
 	const int h = renderer->GetHeight();
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.55f);
+	HoldClicks();
 
 	float pw = 620.0f, ph = 500.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
@@ -640,6 +643,7 @@ void Game::DrawSlotPanel()
 		float top = rowTop + rowH * (float)i;
 		if (chosen)
 			renderer->DrawPanelPx(px + 20.0f, top, pw - 40.0f, rowH - 6.0f, UI_SELECT, Vec3(0.25f, 0.40f, 0.34f), slotConfirm ? 0.7f : 0.45f);
+		AddHotspot(px + 20.0f, top, pw - 40.0f, rowH - 6.0f, 'e', 0, &slotCursor, i);
 
 		// An empty slot only dims while loading; saving into it is as good as any.
 		bool dim = !info.used && !slotSaving;
@@ -660,6 +664,6 @@ void Game::DrawSlotPanel()
 
 	if (!slotNote.empty())
 		renderer->DrawTexts(x, (int)(py + ph) - 48, slotNote.c_str(), kHudAccent, false);
-	const char* help = slotSaving ? "W/S 고르기    E 저장    ESC 돌아가기" : "W/S 고르기    E 불러오기    ESC 돌아가기";
-	renderer->DrawTexts(x, (int)(py + ph) - 20, help, kHudDim, false);
+	const KeyHint help[] = { { "W/S 고르기", 0 }, { slotSaving ? "E·클릭 저장" : "E·클릭 불러오기", 'e' }, { "ESC·오른쪽 클릭 돌아가기", 27 } };
+	DrawKeyHints(x, (int)(py + ph) - 20, help, 3, kHudDim);
 }

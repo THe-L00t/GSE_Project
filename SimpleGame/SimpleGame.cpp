@@ -158,7 +158,9 @@ int  g_DragY = 0;
 void MouseInput(GLFWwindow* window, int button, int action, int mods)
 {
 	if (button == GLFW_MOUSE_BUTTON_LEFT && action == GLFW_PRESS && g_Game)
-		g_Game->OnMouseDown();
+		g_Game->OnMouseDown(0);
+	if (button == GLFW_MOUSE_BUTTON_RIGHT && action == GLFW_PRESS && g_Game)
+		g_Game->OnMouseDown(1);
 	if (button == GLFW_MOUSE_BUTTON_MIDDLE)
 	{
 		double x, y;
@@ -171,6 +173,7 @@ void MouseInput(GLFWwindow* window, int button, int action, int mods)
 // Holding the wheel down and dragging up brings the view in close; dragging down sends it back out.
 void MotionInput(GLFWwindow* window, double x, double y)
 {
+	if (g_Game) g_Game->OnMouseMove((float)x, (float)y);
 	if (!g_WheelDrag || !g_Game) return;
 	g_Game->ZoomBy((float)(g_DragY - (int)y) * 0.005f);
 	g_DragY = (int)y;

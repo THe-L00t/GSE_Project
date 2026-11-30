@@ -170,6 +170,9 @@
     <ClCompile Include="GameSave.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="GameUi.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
     <ClCompile Include="GameHome.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>

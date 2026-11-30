@@ -695,6 +695,7 @@ void Game::DrawMapPanel()
 	const int w = renderer->GetWidth();
 	const int h = renderer->GetHeight();
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.03f), 0.30f);
+	HoldClicks();
 
 	// Taller than wide, like the folded sheet she kept; its shadow falls a little down and to the right. Its
 	// title clears the objective box above and its close key the key help below, at any window height.
@@ -713,5 +714,6 @@ void Game::DrawMapPanel()
 	sprintf_s(buf, sizeof(buf), "읽은 메모 %d / %d", read, (int)MEMO_COUNT);
 	renderer->DrawTexts((int)px, (int)py - 14, "할머니의 지도", kHudInk, true);
 	renderer->DrawTexts((int)(px + pw) - renderer->TextWidth(buf, false), (int)py - 14, buf, kHudDim, false);
-	renderer->DrawTexts((int)px, (int)(py + ph) + 28, "[M] 닫기", kHudAccent, false);
+	const KeyHint help[] = { { "[M] 닫기", 'm' } };
+	DrawKeyHints((int)px, (int)(py + ph) + 28, help, 1, kHudAccent);
 }

@@ -964,7 +964,7 @@ void Game::ObjectiveText(char* buf, size_t size) const
 void Game::VillageHelp(char* buf, size_t size) const
 {
 	// Keys appear as the day teaches them.
-	sprintf_s(buf, size, "WASD 이동   SPACE 구르기   E 상호작용%s%s%s   T 시간   F2 건너뛰기   F4 옵션   ESC 종료",
+	sprintf_s(buf, size, "WASD 이동   SPACE 구르기   E 상호작용%s%s%s   T 시간   F2 건너뛰기   F4 옵션   ESC 메뉴",
 			  tutorial >= TUT_FORAGE ? "   I 배낭   F 먹기" : "",
 			  torchOwned ? "   L 손전등   B 도감" : "",
 			  tutorial >= TUT_PACK ? "   M 지도" : "");
@@ -1031,6 +1031,7 @@ void Game::DrawDialog()
 	DialogRect(px, py, pw, ph);
 	renderer->DrawPanelPx(px, py, pw, ph, UI_DIALOG, Vec3(0.08f, 0.09f, 0.08f), 0.88f);
 	renderer->DrawPanelPx(px, py, 4.0f, ph, UI_LANTERN, Vec3(0.85f, 0.70f, 0.45f), 0.9f);
+	AddHotspot(px, py, pw, ph, 'e');
 
 	renderer->DrawTexts((int)px + 24, (int)py + 28, dialogSpeaker.c_str(), Vec3(0.92f, 0.80f, 0.58f), false);
 	renderer->DrawTexts((int)px + 24, (int)py + 58, dialogLines[dialogIndex].c_str(), kHudInk, false);
@@ -1048,6 +1049,8 @@ void Game::DrawLetterPanel()
 	const int h = renderer->GetHeight();
 
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.55f);
+	// A click anywhere puts the letter down, as E does.
+	AddHotspot(0.0f, 0.0f, (float)w, (float)h, 'e');
 
 	float pw = 620.0f, ph = 350.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
@@ -1076,7 +1079,7 @@ void Game::DrawLetterPanel()
 	}
 	renderer->DrawTexts((int)(px + pw) - 130, y + 12, "- 순임", Vec3(0.34f, 0.31f, 0.28f), false);
 	renderer->DrawTexts((int)px + 40, y + 40, "추신. 솥에 밥 있다. 꼭 먹고 가거라.", Vec3(0.44f, 0.33f, 0.22f), false);
-	renderer->DrawTexts((int)px + 40, (int)(py + ph) - 18, "[E]  닫기", Vec3(0.16f, 0.40f, 0.34f), false);
+	renderer->DrawTexts((int)px + 40, (int)(py + ph) - 18, "[E]·클릭  닫기", Vec3(0.16f, 0.40f, 0.34f), false);
 }
 
 void Game::DrawPackPanel()
@@ -1087,6 +1090,7 @@ void Game::DrawPackPanel()
 	const int h = renderer->GetHeight();
 
 	renderer->DrawFade(Vec3(0.02f, 0.03f, 0.04f), 0.55f);
+	HoldClicks();
 
 	float pw = 600.0f, ph = 340.0f;
 	float px = (float)w * 0.5f - pw * 0.5f;
@@ -1112,6 +1116,7 @@ void Game::DrawPackPanel()
 		bool selected = (r == packCursor);
 		if (selected)
 			renderer->DrawPanelPx((float)x - 14.0f, (float)y - 18.0f, pw - 44.0f, 26.0f, UI_SELECT, Vec3(0.25f, 0.40f, 0.34f), 0.45f);
+		AddHotspot((float)x - 14.0f, (float)y - 20.0f, pw - 44.0f, 30.0f, 'd', 'a', &packCursor, r);
 
 		const char* name = "손전등";
 		if (r < kPackItemRows)
@@ -1133,7 +1138,8 @@ void Game::DrawPackPanel()
 	}
 
 	renderer->DrawTexts(x, (int)(py + ph) - 48, "두고 가는 것은 할머니와 함께 집에 남는다.", kHudDim, false);
-	renderer->DrawTexts(x, (int)(py + ph) - 22, "W/S 선택    D 넣기    A 빼기    E 완료", kHudAccent, false);
+	const KeyHint help[] = { { "W/S 선택", 0 }, { "D·클릭 넣기", 0 }, { "A·오른쪽 클릭 빼기", 0 }, { "E 완료", 'e' } };
+	DrawKeyHints(x, (int)(py + ph) - 22, help, 4, kHudAccent);
 }
 
 void Game::DrawVillageFades()

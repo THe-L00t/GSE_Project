@@ -242,6 +242,26 @@ struct SaveSlotInfo
 	char  savedAt[20] = "";
 };
 
+// A place on screen the mouse can press this frame: a menu row, a key hint, or a window that holds the clicks.
+struct UiHotspot
+{
+	float x = 0.0f;
+	float y = 0.0f;
+	float w = 0.0f;
+	float h = 0.0f;
+	unsigned char key = 0;       // sent as if pressed; 0 only keeps the click from what lies under it
+	unsigned char altKey = 0;    // the right button's key
+	int* cursor = nullptr;       // a row: the cursor it moves, on hover and before its key
+	int  row = 0;
+};
+
+// One part of a key help line; a part with a key can be clicked.
+struct KeyHint
+{
+	const char*   text;
+	unsigned char key;
+};
+
 // What has happened to a generated chunk's creatures and finds since it was first visited.
 struct ChunkState
 {
@@ -265,7 +285,9 @@ public:
 
 	// Edge-triggered: fires once per physical press.
 	void OnKeyDown(unsigned char key);
-	void OnMouseDown();
+	// GameUi.cpp: 0 left, 1 right. A click lands on what was drawn last frame.
+	void OnMouseDown(int button);
+	void OnMouseMove(float x, float y);
 
 	// Positive steps pull the view in toward the player, negative ones back out.
 	void ZoomBy(float steps);
@@ -330,6 +352,15 @@ private:
 	void ObjectiveText(char* buf, size_t size) const;
 	void VillageHelp(char* buf, size_t size) const;
 
+	// GameUi.cpp: what the mouse can press, gathered while the HUD is drawn
+	void AddHotspot(float x, float y, float w, float h, unsigned char key, unsigned char altKey = 0, int* cursor = nullptr, int row = 0);
+	void HoldClicks();                         // a window over the screen: clicks outside its parts do nothing
+	const UiHotspot* HotspotAt(float x, float y) const;
+	bool MouseOver(float x, float y, float w, float h) const;
+	void PressHotspot(UiHotspot spot, unsigned char key);
+	void CursorMoved(const int* cursor);
+	int  KeyHintsWidth(const KeyHint* hints, int count) const;
+	void DrawKeyHints(int x, int y, const KeyHint* hints, int count, const Vec3& color, float alpha = 1.0f);
 	// GameSave.cpp: the ESC menu over play, and the five save slots it and the title open
 	void OpenPauseMenu();
 	void HandlePauseKey(unsigned char key);
@@ -742,6 +773,10 @@ private:
 	bool  slotConfirm = false;    // the chosen slot waits for a second E: overwrite, or leave this play
 	std::string slotNote;
 	SaveSlotInfo slotInfo[kSaveSlots];
+
+	float mouseX = -1.0f;         // window pixels, the same as the UI's
+	float mouseY = -1.0f;
+	std::vector<UiHotspot> hotspots;   // drawn order: the last one is on top
 
 	// Where this frame's HUD columns end, so each piece goes under the last one instead of on top of it.
 	float hudLeftBottom = 0.0f;
