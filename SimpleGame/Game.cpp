@@ -38,6 +38,9 @@ Game::Game(Renderer* r)
 	camera->SetPosition(player->Position());
 
 	BuildVillage();
+
+	// The opening film plays before the title when its frames are there.
+	cinemaOn = cinema.Open("Assets/Cinema", 360, 24.0f);
 }
 
 void Game::Update(float dt, const bool* keys)
@@ -48,7 +51,10 @@ void Game::Update(float dt, const bool* keys)
 	// Before play begins the village only breathes under the title.
 	if (onTitle)
 	{
+		// The village behind the title already breathes under the film; its name waits for the film to end.
+		UpdateCinema(dt);
 		UpdateTitle(dt);
+		if (CinemaPlaying()) titleTime = 0.0f;
 		return;
 	}
 
@@ -225,6 +231,12 @@ void Game::UpdateCamera(float dt)
 void Game::OnKeyDown(unsigned char key)
 {
 	if (key >= 'A' && key <= 'Z') key = key - 'A' + 'a';
+
+	if (onTitle && CinemaPlaying())
+	{
+		SkipCinema();
+		return;
+	}
 
 	if (optionsOpen)
 	{
@@ -469,6 +481,14 @@ void Game::Render()
 	hudRightBottom = 0.0f;
 	hudObjectiveRight = 0.0f;
 	hotspots.clear();
+	if (onTitle && CinemaShown())
+	{
+		// The film over everything; as it fades the title's morning shows through.
+		DrawTitleScreen();
+		DrawCinema();
+		renderer->EndUI();
+		return;
+	}
 	if (onTitle)
 		DrawTitleScreen();
 	else if (level == LEVEL_VILLAGE)

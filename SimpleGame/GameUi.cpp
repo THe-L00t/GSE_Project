@@ -76,6 +76,12 @@ void Game::OnMouseMove(float x, float y)
 
 void Game::OnMouseDown(int button)
 {
+	if (onTitle && CinemaPlaying())
+	{
+		SkipCinema();
+		return;
+	}
+
 	const UiHotspot* found = HotspotAt(mouseX, mouseY);
 	UiHotspot spot;
 	if (found) spot = *found;

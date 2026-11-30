@@ -228,6 +228,9 @@ public:
 	// The map's paper and pencil, filling a pixel rectangle; the words on it are drawn as text after it.
 	void DrawMap(float x, float y, float w, float h, const MapParams& params);
 
+	// A picture already in a texture (a film frame), filling a pixel rectangle.
+	void DrawImagePx(GLuint texture, float x, float y, float w, float h, float alpha);
+
 	// UTF-8 text with y on the baseline. Consecutive strings share one draw until another UI draw.
 	void DrawTexts(int x, int y, const char* text, const Vec3& color, bool large, float alpha = 1.0f);
 	int  TextWidth(const char* text, bool large);
@@ -513,6 +516,11 @@ private:
 	GLuint textShader = 0;
 	GLuint mapShader = 0;
 	MapLocations mapLoc;
+	GLuint movieShader = 0;
+	GLint  movieRect = -1;
+	GLint  movieImage = -1;
+	GLint  movieAlpha = -1;
+	GLint  moviePosition = -1;
 
 	// Small, large and title faces; each queue holds glyph quads waiting for FlushText.
 	static const int kFaceCount = 3;

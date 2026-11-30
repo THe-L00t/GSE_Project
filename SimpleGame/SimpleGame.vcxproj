@@ -207,6 +207,7 @@
     <ClInclude Include="SceneGraph.h" />
     <ClInclude Include="stdafx.h" />
     <ClInclude Include="Texture.h" />
+    <ClInclude Include="Cinema.h" />
     <ClInclude Include="targetver.h" />
   </ItemGroup>
   <ItemGroup>
@@ -226,6 +227,8 @@
     <ClCompile Include="GameRoute.cpp" />
     <ClCompile Include="GameSurvival.cpp" />
     <ClCompile Include="GameTitle.cpp" />
+    <ClCompile Include="GameCinema.cpp" />
+    <ClCompile Include="Cinema.cpp" />
     <ClCompile Include="GameSave.cpp" />
     <ClCompile Include="GameUi.cpp" />
     <ClCompile Include="GameVillage.cpp" />
@@ -264,6 +267,7 @@
     <None Include="Shaders\Volume.fs" />
     <None Include="Shaders\Shadow.fs" />
     <None Include="Shaders\Map.fs" />
+    <None Include="Shaders\Movie.fs" />
     <None Include="Shaders\Outline.fs" />
     <None Include="Shaders\SolidRect.fs" />
     <None Include="Shaders\SolidRect.vs" />

@@ -218,7 +218,11 @@ void Game::UpdateSound(float dt)
 	int music = RegionMusic();
 	if (onTitle)
 	{
-		music = MUS_TITLE;
+		// The film's own cue while it plays (and through its fade, unless skipped); silence while it loads.
+		if (CinemaShown() && !cinemaSkipped)
+			music = cinemaStarted ? MUS_OPENING : MUS_NONE;
+		else
+			music = MUS_TITLE;
 	}
 	else if (music != MUS_ENDING && music != MUS_HOME)
 	{

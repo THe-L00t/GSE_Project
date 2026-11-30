@@ -90,6 +90,7 @@ enum MusicId
 	MUS_MEMORY,
 	MUS_COMBAT,
 	MUS_TITLE,
+	MUS_OPENING,     // the cue under the opening cinema: starts at once, plays once
 	MUS_COUNT
 };
 
@@ -185,6 +186,7 @@ private:
 	FMOD::Sound*   musicSounds[MUS_COUNT] = {};
 	FMOD::Channel* musicChannels[MUS_COUNT] = {};
 	float          musicLevels[MUS_COUNT] = {};
+	bool           openingPlayed = false;
 
 	FMOD::Sound*   loopSounds[LOOP_COUNT] = {};
 	FMOD::Channel* loopChannels[LOOP_COUNT] = {};

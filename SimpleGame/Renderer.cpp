@@ -76,6 +76,7 @@ void Renderer::Initialize(int sizeX, int sizeY)
 	outlineShader   = CompileShaders("Shaders/Lit.vs",       "Shaders/Outline.fs");
 	textShader      = CompileShaders("Shaders/Text.vs",      "Shaders/Text.fs");
 	mapShader       = CompileShaders("Shaders/Overlay.vs",   "Shaders/Map.fs");
+	movieShader     = CompileShaders("Shaders/Overlay.vs",   "Shaders/Movie.fs");
 
 	CreateVertexBufferObjects();
 	CacheUniformLocations();
@@ -647,6 +648,11 @@ void Renderer::CacheUniformLocations()
 	mapLoc.player = glGetUniformLocation(mapShader, "u_Player");
 	mapLoc.time = glGetUniformLocation(mapShader, "u_Time");
 	mapLoc.positionAttrib = glGetAttribLocation(mapShader, "a_Position");
+
+	movieRect = glGetUniformLocation(movieShader, "u_Rect");
+	movieImage = glGetUniformLocation(movieShader, "u_Image");
+	movieAlpha = glGetUniformLocation(movieShader, "u_Alpha");
+	moviePosition = glGetAttribLocation(movieShader, "a_Position");
 }
 
 void Renderer::LoadModels()
@@ -2002,6 +2008,29 @@ void Renderer::DrawMap(float x, float y, float w, float h, const MapParams& para
 	glDrawArrays(GL_TRIANGLES, 0, 6);
 	++drawCalls;
 	glDisableVertexAttribArray(mapLoc.positionAttrib);
+}
+
+void Renderer::DrawImagePx(GLuint texture, float x, float y, float w, float h, float alpha)
+{
+	if (movieShader == 0 || moviePosition < 0 || texture == 0 || w <= 0.0f || h <= 0.0f || alpha <= 0.0f) return;
+
+	FlushText();
+	glUseProgram(movieShader);
+	float ndcX = (x / (float)windowSizeX) * 2.0f - 1.0f;
+	float ndcY = 1.0f - ((y + h) / (float)windowSizeY) * 2.0f;
+	glUniform4f(movieRect, ndcX, ndcY, (w / (float)windowSizeX) * 2.0f, (h / (float)windowSizeY) * 2.0f);
+	glUniform1f(movieAlpha, alpha);
+	glActiveTexture(GL_TEXTURE0);
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glUniform1i(movieImage, 0);
+
+	glBindBuffer(GL_ARRAY_BUFFER, vboScreen);
+	glEnableVertexAttribArray(moviePosition);
+	glVertexAttribPointer(moviePosition, 3, GL_FLOAT, GL_FALSE, sizeof(float) * 3, 0);
+	glDrawArrays(GL_TRIANGLES, 0, 6);
+	++drawCalls;
+	glDisableVertexAttribArray(moviePosition);
+	glBindTexture(GL_TEXTURE_2D, 0);
 }
 
 void Renderer::DrawTexts(int x, int y, const char* text, const Vec3& color, bool large, float alpha)

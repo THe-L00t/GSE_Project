@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Audio.h"
+#include "Cinema.h"
 #include "Math3D.h"
 #include "Random.h"
 #include "Renderer.h"
@@ -518,6 +519,13 @@ private:
 	void DrawTitleScreen();
 	float TitleMist() const;   // [0,1] the extra mist the title shows the village through, lifting as play begins
 
+	// GameCinema.cpp: the opening film, the dawn the spores first crossed into the village, before the title
+	void UpdateCinema(float dt);
+	void DrawCinema();
+	void SkipCinema();
+	bool CinemaPlaying() const { return cinemaOn && cinemaLeave < 0.0f; }   // still running: keys skip it
+	bool CinemaShown() const { return cinemaOn; }                            // on screen, if only fading out
+
 	// GameAudio.cpp: music, beds and the sounds that come of what changed, every frame, paused or not
 	void UpdateSound(float dt);
 	int  RegionMusic() const;
@@ -800,6 +808,13 @@ private:
 	float titleTime = 0.0f;       // seconds the title has shown; a key during the reveal skips to the menu
 	float titleLeave = -1.0f;     // >= 0 while the title gives way to play
 	int   titleCursor = 0;
+
+	Cinema cinema;                // the opening film; closed once it has given way to the title
+	bool  cinemaOn = true;        // before the title, while there are frames to play
+	bool  cinemaStarted = false;  // the first frame has come and the clock runs
+	float cinemaTime = 0.0f;
+	float cinemaLeave = -1.0f;    // >= 0 while the film fades off the title
+	bool  cinemaSkipped = false;
 
 	static const int kSaveSlots = 5;
 	bool  pauseOpen = false;      // the ESC menu over play

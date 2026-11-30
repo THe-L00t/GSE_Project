@@ -76,7 +76,7 @@ namespace
 	const char* kMusicNames[MUS_COUNT] =
 	{
 		"bgm_village_day", "bgm_village_night", "bgm_grief", "bgm_road_day", "bgm_road_night", "bgm_town",
-		"bgm_ridge", "bgm_city", "bgm_home", "bgm_ending", "bgm_memory", "bgm_combat", "bgm_title",
+		"bgm_ridge", "bgm_city", "bgm_home", "bgm_ending", "bgm_memory", "bgm_combat", "bgm_title", "bgm_opening",
 	};
 
 	struct LoopFile
@@ -208,7 +208,8 @@ void Audio::LoadAll()
 	{
 		std::string name = std::string("Assets/Audio/") + kMusicNames[i] + ".ogg";
 		if (!FindDataFile(name, path)) continue;
-		if (engine->createStream(path.c_str(), FMOD_2D | FMOD_LOOP_NORMAL, nullptr, &musicSounds[i]) == FMOD_OK) ++musicFiles;
+		FMOD_MODE loop = i == MUS_OPENING ? FMOD_LOOP_OFF : FMOD_LOOP_NORMAL;
+		if (engine->createStream(path.c_str(), FMOD_2D | loop, nullptr, &musicSounds[i]) == FMOD_OK) ++musicFiles;
 	}
 
 	for (int i = 0; i < LOOP_COUNT; ++i)
@@ -386,14 +387,20 @@ void Audio::Mix(float dt, const Request& want, const std::vector<Shot>& shots)
 	// Every track keeps its own place: one faded out and asked for again comes back where it was.
 	for (int i = 0; i < MUS_COUNT; ++i)
 	{
-		musicLevels[i] = EaseLevel(musicLevels[i], i == want.music ? 1.0f : 0.0f, kMusicFadeIn, kMusicFadeOut, dt);
-		if (musicLevels[i] > 0.0f && !Alive(musicChannels[i]) && musicSounds[i])
+		// The opening cue is in time with the film: it comes in at full at once, and once over it is not begun again.
+		bool once = i == MUS_OPENING;
+		if (once && i == want.music)
+			musicLevels[i] = 1.0f;
+		else
+			musicLevels[i] = EaseLevel(musicLevels[i], i == want.music ? 1.0f : 0.0f, kMusicFadeIn, kMusicFadeOut, dt);
+		if (musicLevels[i] > 0.0f && !Alive(musicChannels[i]) && musicSounds[i] && !(once && openingPlayed))
 		{
 			musicChannels[i] = nullptr;
 			if (engine->playSound(musicSounds[i], musicGroup, true, &musicChannels[i]) == FMOD_OK && musicChannels[i])
 			{
-				musicChannels[i]->setVolume(0.0f);
+				musicChannels[i]->setVolume(once ? 1.0f : 0.0f);
 				musicChannels[i]->setPaused(false);
+				if (once) openingPlayed = true;
 			}
 		}
 		if (!musicChannels[i]) continue;
