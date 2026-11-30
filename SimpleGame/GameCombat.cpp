@@ -68,16 +68,22 @@ std::vector<ItemActor*> Game::LiveItems() const
 	return list;
 }
 
-void Game::Attack()
+void Game::Attack(const Vec3* aim)
 {
 	if (level != LEVEL_ROUTE || statPanelOpen || deathTimer >= 0.0f) return;
 	if (player->attackTimer > 0.0f || player->rollTimer > 0.0f) return;
+
+	Vec3 playerPos = player->Position();
+	if (aim)
+	{
+		Vec3 to(aim->x - playerPos.x, 0.0f, aim->z - playerPos.z);
+		if (Length(to) > 0.05f) player->SetYaw(atan2f(to.x, to.z));
+	}
 
 	player->attackTimer = AttackCooldown(stats);
 	player->swingTimer = kSwingTime;
 	audio.Play(player->weapon ? SND_SWING : SND_SWING_HAND);
 
-	Vec3 playerPos = player->Position();
 	Vec3 facing(sinf(player->Yaw()), 0.0f, cosf(player->Yaw()));
 	float power = AttackPower(stats, player->weapon ? player->weapon->power : 0.0f) * (foodMeter <= 0.0f ? 0.8f : 1.0f);
 	float reach = player->weapon ? player->weapon->reach : kBareHandReach;

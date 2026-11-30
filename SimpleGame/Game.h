@@ -288,6 +288,7 @@ public:
 	// GameUi.cpp: 0 left, 1 right. A click lands on what was drawn last frame.
 	void OnMouseDown(int button);
 	void OnMouseMove(float x, float y);
+	bool ScreenToGround(float sx, float sy, Vec3& at) const;   // the ground (y = 0) under a window pixel
 
 	// Positive steps pull the view in toward the player, negative ones back out.
 	void ZoomBy(float steps);
@@ -426,7 +427,7 @@ private:
 	// GameCombat.cpp: attacks, creatures, items and growth
 	std::vector<EnemyActor*> LiveEnemies() const;
 	std::vector<ItemActor*>  LiveItems() const;
-	void Attack();
+	void Attack(const Vec3* aim = nullptr);   // aim: turn to face this ground point first (a click)
 	void DamageEnemy(EnemyActor& e, float amount, const Vec3& push);
 	void KillEnemy(EnemyActor& e);
 	void DamagePlayer(float amount, const Vec3& push);
@@ -718,6 +719,7 @@ private:
 	float shake = 0.0f;           // [0,1] camera shake from the last blow
 	float cutaway = 0.0f;         // [0,1] how open the view through occluders is
 	float viewHeight = 20.0f;     // world height of the screen the camera eases toward
+	Vec3  walkDir;                // where the keys move Hayul this update, unit length; zero when standing
 	float treeView = 0.0f;        // [0,1] how far the view has drawn back to take in the great tree
 	std::vector<Footprint> footprints;
 	Vec3  lastPrintPos;

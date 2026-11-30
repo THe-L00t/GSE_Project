@@ -106,7 +106,28 @@ void Game::OnMouseDown(int button)
 	}
 
 	if (MenuOpen() || letterOpen || DialogOpen()) return;
-	if (level == LEVEL_ROUTE) Attack();
+	if (level != LEVEL_ROUTE) return;
+	Vec3 at;
+	Attack(ScreenToGround(mouseX, mouseY, at) ? &at : nullptr);
+}
+
+bool Game::ScreenToGround(float sx, float sy, Vec3& at) const
+{
+	// The view is orthographic, so the ground maps to the screen by an affine map: three ground points around
+	// Hayul give its two axes, and the click is solved back through them.
+	Vec3 o = player->Position();
+	o.y = 0.0f;
+	float ox, oy, xx, xy, zx, zy;
+	if (!renderer->WorldToScreen(o, ox, oy) || !renderer->WorldToScreen(o + Vec3(1.0f, 0.0f, 0.0f), xx, xy) ||
+		!renderer->WorldToScreen(o + Vec3(0.0f, 0.0f, 1.0f), zx, zy))
+		return false;
+	float ax = xx - ox, ay = xy - oy;
+	float bx = zx - ox, by = zy - oy;
+	float det = ax * by - bx * ay;
+	if (fabsf(det) < 1e-6f) return false;
+	float dx = sx - ox, dy = sy - oy;
+	at = o + Vec3((dx * by - bx * dy) / det, 0.0f, (ax * dy - dx * ay) / det);
+	return true;
 }
 
 int Game::KeyHintsWidth(const KeyHint* hints, int count) const

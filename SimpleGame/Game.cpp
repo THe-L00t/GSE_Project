@@ -127,6 +127,7 @@ void Game::UpdatePlayer(float dt, const bool* keys)
 
 	float wishLen = Length(wish);
 	if (wishLen > 0.001f) wish = wish * (1.0f / wishLen);
+	walkDir = wishLen > 0.001f ? wish : Vec3();
 
 	if (p.rollCooldown > 0.0f) p.rollCooldown -= dt;
 
@@ -157,7 +158,8 @@ void Game::UpdatePlayer(float dt, const bool* keys)
 			speed *= (1.0f - 0.2f * snowCover) * (1.0f - 0.3f * windLevel * against);
 		}
 		pos = pos + wish * (speed * dt);
-		p.SetYaw(atan2f(wish.x, wish.z));
+		// Mid-swing the body keeps facing where the blow was aimed; only the feet go on the way they were going.
+		if (p.swingTimer <= 0.0f) p.SetYaw(atan2f(wish.x, wish.z));
 		p.walkPhase += dt * 9.0f;
 	}
 	else
@@ -311,7 +313,9 @@ void Game::OnKeyDown(unsigned char key)
 		player->rollTimer = kRollTime;
 		player->rollCooldown = kRollCooldown;
 		player->rollAngle = 0.0f;
-		player->rollDir = Vec3(sinf(player->Yaw()), 0.0f, cosf(player->Yaw()));
+		// The way the feet are going, even while the body still faces an aimed blow; standing, the way it faces.
+		player->rollDir = Length(walkDir) > 0.5f ? walkDir : Vec3(sinf(player->Yaw()), 0.0f, cosf(player->Yaw()));
+		player->SetYaw(atan2f(player->rollDir.x, player->rollDir.z));
 		audio.Play(SND_ROLL);
 		return;
 	}
