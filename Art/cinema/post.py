@@ -1,4 +1,5 @@
 # Finishes the opening cinema's rendered frames (Art/cinema/frames) into what the game plays and a film to watch.
+# Frames are film frames; the looks below are timed in story frames, as the shots are (timing.py).
 #   python Art/cinema/post.py            game frames (SimpleGame/Assets/Cinema/f0001.jpg ...) and Art/cinema/opening.mp4
 #   python Art/cinema/post.py --frames 160-200 --no-mp4
 # Bloom from the glowing spores, the grade from violet dawn to spore teal, a soft vignette, film grain, the fade in
@@ -13,25 +14,29 @@ from PIL import Image, ImageDraw, ImageFont
 from scipy import ndimage
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import timing
+
 ROOT = os.path.dirname(os.path.dirname(HERE))
 FRAMES = os.path.join(HERE, "frames")
 GAME_OUT = os.path.join(ROOT, "SimpleGame", "Assets", "Cinema")
 FILM_DIR = os.path.join(HERE, "film")
 AUDIO = os.path.join(ROOT, "SimpleGame", "Assets", "Audio", "bgm_opening.ogg")
 FONT = os.path.join(ROOT, "SimpleGame", "Fonts", "NanumGothic-Bold.ttf")
-LAST = 360
+LAST = timing.FILM_LAST
+STORY_LAST = timing.STORY_LAST
 FPS = 24
 
-# The subtitles, as GameCinema.cpp shows them (seconds), for the film copy.
+# The subtitles, as GameCinema.cpp shows them (seconds of film), for the film copy.
 SUBTITLES = [
-	(0.35, 2.75, "", "스물일곱 해, 저수지의 물안개가 마을을 지켜 주었다."),
-	(3.35, 5.85, "할머니", "아이고... 물이 또 줄었네."),
-	(8.10, 9.70, "할머니", "...별거 아니다."),
-	(9.85, 11.95, "", "그해 봄, 포자가 처음으로 산을 넘어왔다."),
-	(12.5, 14.70, "하율", "할머니, 이것 봐요. 예쁘다..."),
+	(0.6, 4.6, "", "스물일곱 해, 저수지의 물안개가 마을을 지켜 주었다."),
+	(5.6, 9.7, "할머니", "아이고... 물이 또 줄었네."),
+	(13.8, 16.4, "할머니", "...별거 아니다."),
+	(17.6, 22.0, "", "그해 봄, 포자가 처음으로 산을 넘어왔다."),
+	(23.3, 27.3, "하율", "할머니, 이것 봐요. 예쁘다..."),
 ]
 
-# Frames where a spore lands on someone: grandmother's hand, the sleeper's cheek, Hayul's palm.
+# Story frames (timing.py) where a spore lands on someone: grandmother's hand, the sleeper's cheek, Hayul's palm.
 LANDINGS = [(170, 0.9), (280, 0.6), (326, 0.8)]
 
 
@@ -54,7 +59,7 @@ def bloom(img, strength):
 
 
 def grade(img, f):
-	t = (f - 1) / (LAST - 1)
+	t = (f - 1) / (STORY_LAST - 1)
 	# Contrast: a gentle S about mid grey.
 	x = np.clip(img, 0.0, 1.5)
 	x = x + 0.22 * (x - 0.5) * (1.0 - np.abs(2 * np.clip(x, 0, 1) - 1)) * 1.0
@@ -86,14 +91,15 @@ def grain(img, f):
 	return img + n[..., None] * 0.014 * (0.4 + 0.6 * (1 - np.abs(2 * np.clip(lum, 0, 1) - 1)))
 
 
-def finish(f):
-	src = os.path.join(FRAMES, "f%04d.png" % f)
+def finish(film):
+	src = os.path.join(FRAMES, "f%04d.png" % film)
 	img = np.asarray(Image.open(src).convert("RGB"), dtype=np.float32) / 255.0
+	f = timing.story(film)
 	pulse = sum(s * smooth(l - 4, l, f) * (1 - smooth(l + 2, l + 20, f)) for l, s in LANDINGS)
 	img = bloom(img, 0.55 + 0.9 * pulse + 0.35 * smooth(260, 350, f))
 	img = grade(img, f)
 	img = vignette(img, 0.32 - 0.12 * smooth(330, 360, f))
-	img = grain(img, f)
+	img = grain(img, film)
 	# In from black; at the end the spore mist swells and the title's morning will take over from it.
 	img = img * smooth(1, 16, f)
 	mist = np.array([0.80, 0.93, 0.90], dtype=np.float32)

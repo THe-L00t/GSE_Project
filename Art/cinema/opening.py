@@ -1,5 +1,5 @@
-# The opening cinema: the dawn the spores first crossed into Mulangae village, 15 s at 24 fps.
-#   blender -b --factory-startup --python Art/cinema/opening.py -- [--frames 1-360|1,72,150] [--scale 100] [--out DIR] [--samples 48]
+# The opening cinema: the dawn the spores first crossed into Mulangae village, about 28 s at 24 fps (timing.py).
+#   blender -b --factory-startup --python Art/cinema/opening.py -- [--frames 1-668|1,120,300] [--scale 100] [--out DIR] [--samples 48]
 # The game's own assets are rebuilt from Art/assets with their modelled materials (the bake is skipped), placed where
 # the game puts them. Ground, pond, mist and spores are made here. Every frame is posed and rendered on its own.
 import importlib
@@ -11,6 +11,9 @@ import time
 
 ART = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ART)
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import timing
 
 import bpy
 import numpy as np
@@ -19,7 +22,7 @@ from mathutils import Euler, Matrix, Quaternion, Vector
 from gse import bake, core, geo, mat
 
 FPS = 24
-LAST = 360
+LAST = timing.FILM_LAST
 OUT_DIR = os.path.join(ART, "cinema", "frames")
 
 
@@ -1049,8 +1052,11 @@ class Opening:
 		self.cam.data.dof.focus_distance = (Vector(focus) - Vector(pos)).length if focus is not None else d.length
 		self.cam.data.dof.aperture_fstop = fstop
 
-	def frame(self, f):
-		self.scene.frame_set(f)
+	def frame(self, film):
+		# Everything below is written in story frames; the film holds each shot longer (timing.py).
+		self.scene.frame_set(film)
+		self.film_f = film
+		f = timing.story(film)
 		t = f / FPS
 		sh = self.shots
 		# Dawn brightens across the 15 s; the sun clears the hill to the east.
@@ -1067,10 +1073,7 @@ class Opening:
 		self.pose_hayul(f)
 		self.pose_sleeper(f)
 		self.move_spores(f, t)
-		for shot in sh:
-			if shot[0] <= f <= shot[1]:
-				shot[2](f)
-				break
+		[shot for shot in sh if shot[0] <= f][-1][2](f)
 
 	# grandmother: out of the house with the bucket, down onto the mud, the dip, the spore, the yawn
 	def shore(self):
@@ -1177,7 +1180,7 @@ class Opening:
 					(256, upward, (0, 0, 0)), (360, upward, (0, 0, 0))]
 			pose, root = layered(keys, f, {"head": 2.5, "neck": 1.5, "hand_L": 2.0, "hand_R": 2.0, "forearm_R": 1.0})
 			# A breath under everything once she is still.
-			br = math.sin(f * math.tau / 70.0)
+			br = math.sin(self.film_f * math.tau / 90.0)
 			ch = pose.get("chest", (0, 0, 0))
 			pose["chest"] = (ch[0] - 1.5 * br, ch[1], ch[2])
 			B.apply(pose, root)
@@ -1220,7 +1223,7 @@ class Opening:
 			self._stain_hero = p
 		self.stain.scale = Vector((1, 1, 1)) * lerp(0.35, 1.1, grow)
 		self.stain.hide_render = f < land - 1
-		self.stain_e.inputs["Strength"].default_value = (0.3 + 3.0 * grow * (0.75 + 0.25 * math.sin(f * 0.5))) * (1.0 - 0.8 * smooth(200, 208, f))
+		self.stain_e.inputs["Strength"].default_value = (0.3 + 3.0 * grow * (0.75 + 0.25 * math.sin(self.film_f * 0.3))) * (1.0 - 0.8 * smooth(200, 208, f))
 
 	def pose_hayul(self, f):
 		B = self.hayul
@@ -1240,7 +1243,7 @@ class Opening:
 		keys = [(289, idle, (0, 0, 0)), (300, up, (0, 0, 0)), (312, up, (0, 0, 0)), (322, palm, (0, 0, 0)), (334, smile, (0, 0, -0.01)),
 				(360, smile, (0, 0, -0.01))]
 		pose, root = layered(keys, f, {"head": 3.0, "hand_R": 2.5, "scarf_tail": 5.0})
-		br = math.sin(f * math.tau / 60.0)
+		br = math.sin(self.film_f * math.tau / 80.0)
 		ch = pose.get("chest", (0, 0, 0))
 		pose["chest"] = (ch[0] - 1.2 * br, ch[1], ch[2])
 		B.apply(pose, root)
@@ -1295,7 +1298,7 @@ class Opening:
 		pos[:, 2] += np.abs(self.river_up) * (0.5 + 2.6 * u) + 0.4 * np.sin(t * 1.3 + self.river_phase)
 		pos[:, 1] += 0.8 * np.sin(t * 0.8 + self.river_phase * 1.7)
 		# Keep them over the hill, not inside it.
-		hill = np.array([ground_height(float(x), float(y)) for x, y in pos[:, :2][:: 1]], dtype=np.float32) if f % 1 == 0 else 0
+		hill = np.array([ground_height(float(x), float(y)) for x, y in pos[:, :2]], dtype=np.float32)
 		pos[:, 2] = np.maximum(pos[:, 2], hill + 0.15)
 		front = lerp(0.05, 1.05, smooth(200, 285, f))
 		vis = np.clip((front - u) * 10.0, 0.0, 1.0) * np.clip(u * 12.0, 0.0, 1.0)
