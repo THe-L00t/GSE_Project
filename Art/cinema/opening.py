@@ -1,5 +1,5 @@
-# The opening cinema: the dawn the spores first crossed into Mulangae village, about 28 s at 24 fps (timing.py).
-#   blender -b --factory-startup --python Art/cinema/opening.py -- [--frames 1-668|1,120,300] [--scale 100] [--out DIR] [--samples 48]
+# The opening cinema: the dawn the spores first crossed into Mulangae village, about 41 s at 24 fps (timing.py).
+#   blender -b --factory-startup --python Art/cinema/opening.py -- [--frames 1-995|1,120,300] [--scale 100] [--out DIR] [--samples 48]
 # The game's own assets are rebuilt from Art/assets with their modelled materials (the bake is skipped), placed where
 # the game puts them. Ground, pond, mist and spores are made here. Every frame is posed and rendered on its own.
 import importlib
@@ -48,6 +48,29 @@ def lerp(a, b, t):
 
 def lerpv(a, b, t):
 	return Vector(a).lerp(Vector(b), t)
+
+
+def along(points, k):
+	# The point a fraction k of the way along a polyline, by length.
+	lengths = [(b - a).length for a, b in zip(points, points[1:])]
+	d = k * sum(lengths)
+	for a, b, n in zip(points, points[1:], lengths):
+		if d <= n or b is points[-1]:
+			return a.lerp(b, min(1.0, d / n) if n > 0 else 0.0)
+		d -= n
+	return points[-1].copy()
+
+
+def np_smooth(a, b, x):
+	t = np.clip((x - a) / (b - a), 0.0, 1.0)
+	return t * t * (3 - 2 * t)
+
+
+def film_seconds(story_frames):
+	# Story frames to seconds of film (timing.py), for whole arrays at once.
+	s = [k[1] for k in timing.KNOTS]
+	fl = [k[0] for k in timing.KNOTS]
+	return np.interp(np.clip(story_frames, 1, timing.STORY_LAST), s, fl) / FPS
 
 
 def G(x, z, y=0.0):
@@ -973,6 +996,21 @@ class Opening:
 		self.drift_base = np.stack([r.uniform(-40, 30, 9000), r.uniform(-25, 50, 9000), r.uniform(0.2, 9.0, 9000)], 1)
 		self.drift_rank = r.random(9000)
 		self.drift_phase = r.uniform(0, 100, 9000)
+		# Each one is carried in on the wind from over the ridge: the moment (film seconds) it passes its place over
+		# the village. The air fills as the story asks (a few at first, more from S3, most from S4), but every spore
+		# arrives by travelling, none appears where it is.
+		fs = np.arange(-400.0, 361.0)
+		amount = 0.012 + 0.10 * np_smooth(150, 230, fs) + 0.88 * np_smooth(250, 345, fs)
+		self.drift_arrive = film_seconds(np.interp(self.drift_rank, amount, fs))
+		early = self.drift_rank < 0.012
+		self.drift_arrive[early] = r.uniform(-30.0, timing.FILM_LAST / FPS, int(early.sum()))
+		# The wind that carries them: a steady breeze off the ridge, easing as the spores settle over the village (S4b-S5).
+		# Its run (metres travelled since a fixed time) tells how far upwind each one still is.
+		grid = np.arange(-120.0, timing.FILM_LAST / FPS + 2.0, 0.02)
+		speed = 3.0 - 1.8 * np_smooth(timing.film(263) / FPS, timing.film(305) / FPS, grid)
+		self.wind_grid = grid
+		self.wind_run = np.cumsum(speed) * 0.02
+		self.drift_run_at = np.interp(self.drift_arrive, grid, self.wind_run)
 
 		nr = 30000
 		self.river = Spores("cine_river", nr, (0.03, 0.07), 9.0, 2)
@@ -980,8 +1018,13 @@ class Opening:
 		self.river_u = r.random(nr)
 		self.river_lat = r.normal(0, 1, nr)
 		self.river_up = r.normal(0, 1, nr)
-		self.river_speed = r.uniform(0.010, 0.016, nr)
 		self.river_phase = r.uniform(0, 100, nr)
+		# The river: each spore sets off over the ridge at its own moment and pours down the hill in 7-10 s of film.
+		# More set off early, so a front runs ahead and the stream thickens behind it.
+		t0 = timing.film(196) / FPS
+		t1 = timing.FILM_LAST / FPS
+		self.river_birth = t0 + (t1 - t0) * self.river_u ** 1.6
+		self.river_speed = 1.0 / r.uniform(7.0, 10.0, nr)
 
 		# Where spores come to rest on roofs and jars: cast down onto whatever is there.
 		bpy.context.view_layer.update()
@@ -999,6 +1042,10 @@ class Opening:
 		self.settled = Spores("cine_settled", len(rest), (0.008, 0.02), 6.0, 3)
 		self.settled_pos = np.array(rest, dtype=np.float32)
 		self.settled_rank = self.settled.rnd.random(len(rest))
+		# When each comes down to rest (film seconds); it falls in from above and upwind for two seconds before that.
+		fs = np.arange(1.0, 361.0)
+		self.settled_land = film_seconds(np.interp(self.settled_rank, np_smooth(250, 355, fs), fs))
+		self.settled_phase = self.settled.rnd.uniform(0, 100, len(rest))
 
 		self.heroes = []
 		for i in range(3):
@@ -1096,14 +1143,16 @@ class Opening:
 		gm, B = self.gma_mod, self.gma
 		d, water, kneel, start = self.shore()
 		toward = -d
-		# Her path: from the house corner to the bank (S1), then two short steps onto the mud (S2).
-		door = G(-5.0, -8.5)
+		# Her path: out in front of the porch, round the house's corner (never through it) to the bank (S1),
+		# then two short steps onto the mud (S2).
 		bank = start
 		if f < 73:
-			k = smooth(24, 110, f)
-			xy = door.lerp(bank, k)
-			facing = (bank - door).normalized()
-			walking = f >= 24
+			path = [G(-3.2, -6.1), G(-6.6, -6.0), bank]
+			k = smooth(10, 110, f)
+			xy = along(path, k)
+			ahead = along(path, min(1.0, k + 0.05)) - along(path, max(0.0, k - 0.05))
+			facing = ahead.normalized() if ahead.length > 1e-4 else (path[1] - path[0]).normalized()
+			walking = f >= 10
 		elif f < 96:
 			k = smooth(73, 96, f)
 			xy = bank.lerp(kneel, k)
@@ -1168,7 +1217,7 @@ class Opening:
 		gm.hands_behind(upward)
 
 		if f < 96:
-			ph = (f - 24) * (math.tau / 26.0) if walking else 0.0
+			ph = (f - 10) * (math.tau / 20.0) if walking else 0.0
 			pose, root = walk(ph)
 			if f >= 88:
 				pose = blend_pose(pose, stand, smooth(88, 96, f))
@@ -1268,23 +1317,28 @@ class Opening:
 
 	def move_spores(self, f, t):
 		# The ambient drift: almost none at first, then the air fills from the ridge's side.
+		# Motion runs on film seconds, so the wind keeps one speed whichever shot is held longer.
+		tf = self.film_f / FPS
 		r = self.drift
 		b = self.drift_base
 		ph = self.drift_phase
-		wind = np.array([0.10, -0.32, -0.035], dtype=np.float32) * t
-		pos = b + wind[None, :]
-		pos[:, 0] += 0.35 * np.sin(t * 0.7 + ph) + 0.15 * np.sin(t * 1.9 + ph * 1.3)
-		pos[:, 1] += 0.35 * np.sin(t * 0.6 + ph * 0.7)
-		pos[:, 2] += 0.25 * np.sin(t * 0.9 + ph * 1.1)
-		pos[:, 2] = np.maximum(pos[:, 2], 0.05)
-		amount = 0.012 + 0.10 * smooth(150, 230, f) + 0.88 * smooth(250, 345, f)
-		vis = np.clip((amount - self.drift_rank) * 25.0, 0.0, 1.0)
-		twinkle = 0.75 + 0.25 * np.sin(t * 3.0 + ph * 5.0)
+		wind = np.array([0.25, -0.966, -0.02], dtype=np.float32)
+		ahead = float(np.interp(tf, self.wind_grid, self.wind_run)) - self.drift_run_at
+		pos = b + wind[None, :] * ahead[:, None]
+		pos[:, 0] += 0.35 * np.sin(tf * 0.5 + ph) + 0.15 * np.sin(tf * 1.3 + ph * 1.3)
+		pos[:, 1] += 0.35 * np.sin(tf * 0.45 + ph * 0.7)
+		pos[:, 2] += 0.25 * np.sin(tf * 0.6 + ph * 1.1)
+		ground = np.array([ground_height(float(x), float(y)) for x, y in pos[:, :2]], dtype=np.float32)
+		pos[:, 2] = np.maximum(pos[:, 2], ground + 0.3)
+		# They come into being far upwind, beyond the ridge and the haze, and are seen only as they ride in.
+		vis = np.clip((60.0 + ahead) / 6.0, 0.0, 1.0)
+		twinkle = 0.75 + 0.25 * np.sin(tf * 2.0 + ph * 5.0)
 		r.write(pos, r.base_size * vis * twinkle)
 
 		# The river: over the ridge and down the hill toward the houses and the pond, its front advancing in S4.
 		rv = self.river
-		u = (self.river_u + t * self.river_speed * 2.2) % 1.0
+		run = (tf - self.river_birth) * self.river_speed
+		u = np.clip(run, 0.0, 0.999)
 		path = np.array([[6.0, 92.0, 22.0], [2.0, 66.0, 18.5], [-2.0, 54.0, 15.5], [-4.0, 40.0, 8.0], [-6.0, 28.0, 3.2], [-8.0, 16.0, 1.6], [-12.0, 8.0, 1.0]], dtype=np.float32)
 		n = len(path) - 1
 		s = u * n
@@ -1295,21 +1349,25 @@ class Opening:
 		spread = 2.0 + 16.0 * u
 		pos = center.copy()
 		pos[:, 0] += self.river_lat * spread
-		pos[:, 2] += np.abs(self.river_up) * (0.5 + 2.6 * u) + 0.4 * np.sin(t * 1.3 + self.river_phase)
-		pos[:, 1] += 0.8 * np.sin(t * 0.8 + self.river_phase * 1.7)
+		pos[:, 2] += np.abs(self.river_up) * (0.5 + 2.6 * u) + 0.4 * np.sin(tf * 0.9 + self.river_phase)
+		pos[:, 1] += 0.8 * np.sin(tf * 0.55 + self.river_phase * 1.7)
 		# Keep them over the hill, not inside it.
 		hill = np.array([ground_height(float(x), float(y)) for x, y in pos[:, :2]], dtype=np.float32)
 		pos[:, 2] = np.maximum(pos[:, 2], hill + 0.15)
-		front = lerp(0.05, 1.05, smooth(200, 285, f))
-		vis = np.clip((front - u) * 10.0, 0.0, 1.0) * np.clip(u * 12.0, 0.0, 1.0)
-		vis *= smooth(196, 214, f)
-		rv.write(pos, rv.base_size * vis * (0.8 + 0.2 * np.sin(t * 2.6 + self.river_phase * 3.0)))
+		# Seen from the moment they top the ridge until they thin out among the houses.
+		vis = np.clip(run * 14.0, 0.0, 1.0) * np.clip((1.0 - run) * 6.0, 0.0, 1.0) * (run > 0)
+		rv.write(pos, rv.base_size * vis * (0.8 + 0.2 * np.sin(tf * 1.8 + self.river_phase * 3.0)))
 
-		# Settled on roofs and jars, more and more from S4 on.
+		# Settled on roofs and jars, more and more from S4 on: each drifts down from above and upwind and comes to rest.
 		st = self.settled
-		amount = smooth(250, 355, f)
-		vis = np.clip((amount - self.settled_rank) * 20.0, 0.0, 1.0)
-		st.write(self.settled_pos, st.base_size * vis)
+		fall = np.clip((tf - (self.settled_land - 2.2)) / 2.2, 0.0, 1.0)
+		ease = 1.0 - (1.0 - fall) ** 2
+		sp = self.settled_phase
+		drop = np.array([-0.45, 1.5, 2.0], dtype=np.float32)[None, :] * (1.0 - ease)[:, None]
+		drop[:, 0] += 0.18 * np.sin(tf * 2.1 + sp) * (1.0 - ease)
+		drop[:, 1] += 0.18 * np.cos(tf * 1.7 + sp * 1.3) * (1.0 - ease)
+		vis = np.clip((tf - (self.settled_land - 2.2)) / 0.5, 0.0, 1.0)
+		st.write(self.settled_pos + drop, st.base_size * vis)
 
 		# Heroes: the one that finds her hand, the one on the sleeper's cheek, the one on Hayul's palm.
 		B = self.gma
@@ -1405,7 +1463,7 @@ class Opening:
 		H = self.hayul
 		head = H.arm.matrix_world @ H.arm.pose.bones["head"].head
 		near = H.arm.location + Vector((0.5, -2.3, 1.05))
-		far = Vector((22.0, -26.0, 24.0))
+		far = Vector((17.0, -22.0, 19.0))
 		k = smoother(326, 360, f) ** 1.4
 		pos = near.lerp(far, k)
 		tgt = (head + Vector((0, 0, 0.05))).lerp(G(-6.0, -6.0, 0.0), smoother(326, 360, f))

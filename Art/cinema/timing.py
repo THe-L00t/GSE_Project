@@ -3,8 +3,10 @@
 FPS = 24
 STORY_LAST = 360
 
-# (film frame, story frame) at each cut, and the last frame.
-KNOTS = [(1, 1), (121, 73), (241, 145), (321, 191), (381, 217), (477, 263), (537, 289), (668, 360)]
+# (film frame, story frame) at each cut, and the last frame. The second half is held longest (12-01, "후반부 여전히
+# 급하다"): the crane up over the hill gets 8.3 s, the sleeper 3.5 s, and Hayul 5.4 s to the palm, then 8.3 s for the
+# camera to rise away over the village.
+KNOTS = [(1, 1), (121, 73), (241, 145), (321, 191), (381, 217), (581, 263), (665, 289), (795, 326), (995, 360)]
 FILM_LAST = KNOTS[-1][0]
 
 

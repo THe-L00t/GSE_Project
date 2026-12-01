@@ -32,8 +32,8 @@ SUBTITLES = [
 	(0.6, 4.6, "", "스물일곱 해, 저수지의 물안개가 마을을 지켜 주었다."),
 	(5.6, 9.7, "할머니", "아이고... 물이 또 줄었네."),
 	(13.8, 16.4, "할머니", "...별거 아니다."),
-	(17.6, 22.0, "", "그해 봄, 포자가 처음으로 산을 넘어왔다."),
-	(23.3, 27.3, "하율", "할머니, 이것 봐요. 예쁘다..."),
+	(18.8, 23.6, "", "그해 봄, 포자가 처음으로 산을 넘어왔다."),
+	(31.4, 36.0, "하율", "할머니, 이것 봐요. 예쁘다..."),
 ]
 
 # Story frames (timing.py) where a spore lands on someone: grandmother's hand, the sleeper's cheek, Hayul's palm.
@@ -103,7 +103,7 @@ def finish(film):
 	# In from black; at the end the spore mist swells and the title's morning will take over from it.
 	img = img * smooth(1, 16, f)
 	mist = np.array([0.80, 0.93, 0.90], dtype=np.float32)
-	k = 0.62 * smooth(338, 360, f)
+	k = 0.62 * smooth(LAST - 60, LAST, film)
 	img = img * (1 - k) + mist * k
 	return (np.clip(img, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
 
