@@ -8,7 +8,7 @@ namespace
 	const int kSeasonDays = 3;   // in-game days per season
 
 	const char* kSeasonNames[SEASON_COUNT] = { "봄", "여름", "가을", "겨울" };
-	const char* kWeatherNames[WEATHER_COUNT] = { "맑음", "비", "눈", "강풍" };
+	const char* kWeatherNames[WEATHER_COUNT] = { "맑음", "비", "눈", "강풍", "포자 바람" };
 
 	const char* kSeasonArrivals[SEASON_COUNT] =
 	{
@@ -18,14 +18,32 @@ namespace
 		"겨울이다. 밤이 길어지고 눈이 내린다.",
 	};
 
-	// Odds of clear, rain, snow and gale for each season.
+	// Odds of clear, rain, snow, gale and spore wind for each season. The spore wind only blows past the town.
 	const float kWeatherOdds[SEASON_COUNT][WEATHER_COUNT] =
 	{
-		{ 55.0f, 35.0f,  0.0f, 10.0f },
-		{ 50.0f, 40.0f,  0.0f, 10.0f },
-		{ 40.0f, 20.0f,  0.0f, 40.0f },
-		{ 35.0f,  0.0f, 50.0f, 15.0f },
+		{ 55.0f, 35.0f,  0.0f, 10.0f, 18.0f },
+		{ 50.0f, 40.0f,  0.0f, 10.0f, 12.0f },
+		{ 40.0f, 20.0f,  0.0f, 40.0f, 18.0f },
+		{ 35.0f,  0.0f, 50.0f, 15.0f,  8.0f },
 	};
+}
+
+int Game::RollNextWeather()
+{
+	float odds[WEATHER_COUNT];
+	float total = 0.0f;
+	for (int i = 0; i < WEATHER_COUNT; ++i)
+	{
+		odds[i] = (i == WEATHER_SPORES && !townReached) ? 0.0f : kWeatherOdds[season][i];
+		total += odds[i];
+	}
+	float roll = weatherRng.Unit() * total;
+	for (int i = 0; i < WEATHER_COUNT; ++i)
+	{
+		roll -= odds[i];
+		if (roll < 0.0f) return i;
+	}
+	return WEATHER_CLEAR;
 }
 
 void Game::AdvanceDay()
@@ -40,20 +58,12 @@ void Game::AdvanceDay()
 
 void Game::RollWeather()
 {
-	float total = 0.0f;
-	for (int i = 0; i < WEATHER_COUNT; ++i) total += kWeatherOdds[season][i];
-
-	float roll = weatherRng.Unit() * total;
-	int next = WEATHER_CLEAR;
-	for (int i = 0; i < WEATHER_COUNT; ++i)
-	{
-		roll -= kWeatherOdds[season][i];
-		if (roll < 0.0f)
-		{
-			next = i;
-			break;
-		}
-	}
+	// What was foretold comes, unless the season has turned against it (snow out of winter, spores before the town).
+	int next = forecast >= 0 ? forecast : RollNextWeather();
+	if ((next == WEATHER_SNOW && season != SEASON_WINTER) || (next == WEATHER_SPORES && !townReached) ||
+		(next == WEATHER_RAIN && season == SEASON_WINTER))
+		next = RollNextWeather();
+	forecast = RollNextWeather();
 
 	weatherTimer = weatherRng.Range(70.0f, 150.0f);
 	windAngle = weatherRng.Range(0.0f, 2.0f * kPi);
@@ -73,6 +83,9 @@ void Game::RollWeather()
 		ShowMessage(season == SEASON_AUTUMN ? "거센 바람에 낙엽이 날린다. 바람을 거스르면 걸음이 무겁다."
 											: "거센 바람이 분다. 바람을 거스르면 걸음이 무겁다.", 4.5f);
 		break;
+	case WEATHER_SPORES:
+		ShowMessage("포자 바람이 분다. 숨이 무겁다. 오늘은 도시 깊이 가지 않는 게 좋겠다.", 5.0f);
+		break;
 	default:
 		ShowMessage("날이 갠다.", 2.5f);
 		break;
@@ -89,7 +102,7 @@ void Game::UpdateWeather(float dt)
 
 	float rainTarget = weather == WEATHER_RAIN ? (season == SEASON_SUMMER ? 1.0f : 0.75f) : 0.0f;
 	float snowTarget = weather == WEATHER_SNOW ? 1.0f : 0.0f;
-	float windTarget = weather == WEATHER_WIND ? 1.0f : (weather == WEATHER_CLEAR ? 0.1f : 0.3f);
+	float windTarget = weather == WEATHER_WIND ? 1.0f : (weather == WEATHER_SPORES ? 0.5f : (weather == WEATHER_CLEAR ? 0.1f : 0.3f));
 	rainLevel = Approach(rainLevel, rainTarget, 0.25f, gameDt);
 	snowLevel = Approach(snowLevel, snowTarget, 0.20f, gameDt);
 	windLevel = Approach(windLevel, windTarget, 0.30f, gameDt);

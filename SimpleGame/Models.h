@@ -82,6 +82,15 @@ enum ModelId
 	MODEL_DOHYEON,        // the collector of Ginkgo Town
 	MODEL_YEOUL,          // the child who grew up in the spores
 	MODEL_SCHOOL_WALL,    // the old school wall at the town gate, with the mother's chalk on it
+	MODEL_HARDWARE_STORE, // the sleeping city's four places (ContentDesign.md 6.7), in CityPlace order
+	MODEL_WATER_TOWER,
+	MODEL_FLOWER_GARDEN,
+	MODEL_TEMPLE_RUIN,
+	MODEL_TOOLBOX,        // and what each holds for the home, in the same order
+	MODEL_PULLEY,
+	MODEL_SEED_JAR,
+	MODEL_EMBER,
+	MODEL_UMBRELLA,       // the yellow umbrella beside Dohyeon's wife
 	MODEL_COUNT
 };
 

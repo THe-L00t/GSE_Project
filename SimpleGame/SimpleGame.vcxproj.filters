@@ -81,6 +81,9 @@
     <ClInclude Include="Texture.h">
       <Filter>헤더 파일</Filter>
     </ClInclude>
+    <ClInclude Include="Cinema.h">
+      <Filter>헤더 파일</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="stdafx.cpp">
@@ -167,6 +170,12 @@
     <ClCompile Include="GameTitle.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
+    <ClCompile Include="Cinema.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
+    <ClCompile Include="GameCinema.cpp">
+      <Filter>소스 파일</Filter>
+    </ClCompile>
     <ClCompile Include="GameSave.cpp">
       <Filter>소스 파일</Filter>
     </ClCompile>
@@ -215,6 +224,9 @@
       <Filter>소스 파일\Shaders</Filter>
     </None>
     <None Include="Shaders\Map.fs">
+      <Filter>소스 파일\Shaders</Filter>
+    </None>
+    <None Include="Shaders\Movie.fs">
       <Filter>소스 파일\Shaders</Filter>
     </None>
     <None Include="Shaders\Outline.fs">

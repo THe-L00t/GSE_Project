@@ -1,6 +1,10 @@
 #pragma once
 
+#include <atomic>
+#include <deque>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 #include <cstdlib>
 #include <fstream>
@@ -10,6 +14,7 @@
 #include "Asset.h"
 #include "Font.h"
 #include "Math3D.h"
+#include "Mesh.h"
 
 struct DrawParams
 {
@@ -190,6 +195,12 @@ public:
 	// in Lit.fs only where the ray can come near the player. Strength 0 turns it off.
 	void SetCutaway(const Vec3& playerPos, float strength);
 
+	// Models and ground maps are read and decoded on a thread of their own from the start (the opening film plays
+	// meanwhile); each frame hands what is ready to the GPU within a budget. A model not in yet draws nothing.
+	bool PumpLoading(float budgetMs);   // true once everything is in
+	void FinishLoading();               // waits for the rest
+	bool Loaded() const { return loaded; }
+
 	// The skeleton and clips of a rigged Blender model; null for anything else.
 	const Skeleton* ModelSkeleton(int id) const;
 
@@ -227,6 +238,9 @@ public:
 	void DrawFade(const Vec3& color, float alpha);
 	// The map's paper and pencil, filling a pixel rectangle; the words on it are drawn as text after it.
 	void DrawMap(float x, float y, float w, float h, const MapParams& params);
+
+	// A picture already in a texture (a film frame), filling a pixel rectangle.
+	void DrawImagePx(GLuint texture, float x, float y, float w, float h, float alpha);
 
 	// UTF-8 text with y on the baseline. Consecutive strings share one draw until another UI draw.
 	void DrawTexts(int x, int y, const char* text, const Vec3& color, bool large, float alpha = 1.0f);
@@ -461,9 +475,30 @@ private:
 	GLuint CompileShaders(const char* filenameVS, const char* filenameFS);
 	void CreateVertexBufferObjects();
 	void CacheUniformLocations();
-	void LoadModels();
-	bool LoadAssetModel(int id);
-	void LoadGroundTextures();
+	// What the loading thread has read and decoded, waiting for the GL thread.
+	struct LoadedModel
+	{
+		int id = -1;
+		bool asset = false;
+		std::vector<MeshVertex> vertices;      // a recipe mesh
+		AssetMesh mesh;                        // a Blender one, its skeleton with its clips
+		std::vector<unsigned char> pixels[3];  // albedo, normal, mask; empty where the map is missing
+		int width[3] = {};
+		int height[3] = {};
+	};
+	struct LoadedLayers
+	{
+		std::vector<std::vector<unsigned char>> layers;
+		int width = 0;
+		int height = 0;
+		bool ok = false;
+	};
+
+	void StartLoading();
+	void LoadInBackground();
+	bool ReadAssetModel(int id, LoadedModel& out);
+	void UploadModel(LoadedModel& m);
+	void UploadGround(int map);
 	void GetGLPosition(float x, float y, float* newX, float* newY);
 	bool ProjectUv(const Vec3& pos, float& u, float& v) const;   // texture coordinates, bottom-left origin
 
@@ -513,6 +548,11 @@ private:
 	GLuint textShader = 0;
 	GLuint mapShader = 0;
 	MapLocations mapLoc;
+	GLuint movieShader = 0;
+	GLint  movieRect = -1;
+	GLint  movieImage = -1;
+	GLint  movieAlpha = -1;
+	GLint  moviePosition = -1;
 
 	// Small, large and title faces; each queue holds glyph quads waiting for FlushText.
 	static const int kFaceCount = 3;
@@ -565,6 +605,21 @@ private:
 	VolumeLocations      volume;
 	std::vector<GpuMesh> meshes;
 	std::vector<Skeleton> skeletons;   // per model; empty for unrigged ones
+
+	// The loading thread's hand-over, under loadLock; the rest of the loading state is the GL thread's own.
+	std::thread             loader;
+	std::mutex              loadLock;
+	std::deque<LoadedModel> loadedModels;
+	LoadedLayers            loadedGround[3];
+	bool                    groundRead = false;
+	bool                    loaderDone = false;
+	int                     builtModels = 0;
+	std::atomic<bool>       loaderQuit{ false };
+	bool                    loaded = false;
+	int                     assetModels = 0;
+	int                     groundNext = 0;                // the ground maps go up one a frame, then show together
+	GLuint                  groundUp[3] = { 0, 0, 0 };
+	double                  loadStartMs = 0.0;
 
 	// Skinning matrices for this pass, three rows of four floats per bone, read by Lit.vs from a buffer texture.
 	std::vector<float> boneData;

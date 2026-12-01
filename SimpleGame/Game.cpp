@@ -16,6 +16,7 @@ namespace
 	const float kFarView = 20.0f;      // the usual quarter view, and the furthest out
 	const float kNearView = 8.0f;
 	const float kTreeView = 30.0f;     // the furthest the view draws back to take in the great tree
+	const float kLoadBudgetMs = 4.0f;  // GPU uploads a frame while the opening film covers the loading
 }
 
 Game::Game(Renderer* r)
@@ -38,17 +39,32 @@ Game::Game(Renderer* r)
 	camera->SetPosition(player->Position());
 
 	BuildVillage();
+
+	// The opening film plays before the title when its frames are there; without it the title waits for the models.
+	cinemaOn = cinema.Open("Assets/Cinema", 995, 24.0f);
+	if (!cinemaOn) renderer->FinishLoading();
 }
 
 void Game::Update(float dt, const bool* keys)
 {
+	// The models come in under the film a little each frame; once it no longer covers the screen, the rest is
+	// waited for.
+	if (!renderer->Loaded())
+	{
+		if (CinemaPlaying()) renderer->PumpLoading(kLoadBudgetMs);
+		else renderer->FinishLoading();
+	}
+
 	UpdateSound(dt);
 	if (messageTimer > 0.0f) messageTimer -= dt;
 
 	// Before play begins the village only breathes under the title.
 	if (onTitle)
 	{
+		// The village behind the title already breathes under the film; its name waits for the film to end.
+		UpdateCinema(dt);
 		UpdateTitle(dt);
+		if (CinemaPlaying()) titleTime = 0.0f;
 		return;
 	}
 
@@ -127,6 +143,7 @@ void Game::UpdatePlayer(float dt, const bool* keys)
 
 	float wishLen = Length(wish);
 	if (wishLen > 0.001f) wish = wish * (1.0f / wishLen);
+	walkDir = wishLen > 0.001f ? wish : Vec3();
 
 	if (p.rollCooldown > 0.0f) p.rollCooldown -= dt;
 
@@ -157,7 +174,8 @@ void Game::UpdatePlayer(float dt, const bool* keys)
 			speed *= (1.0f - 0.2f * snowCover) * (1.0f - 0.3f * windLevel * against);
 		}
 		pos = pos + wish * (speed * dt);
-		p.SetYaw(atan2f(wish.x, wish.z));
+		// Mid-swing the body keeps facing where the blow was aimed; only the feet go on the way they were going.
+		if (p.swingTimer <= 0.0f) p.SetYaw(atan2f(wish.x, wish.z));
 		p.walkPhase += dt * 9.0f;
 	}
 	else
@@ -205,6 +223,17 @@ void Game::UpdateCamera(float dt)
 	}
 
 	if (panMemo >= 0) target = LerpV(target, MemoViewPoint(panMemo), SmoothStep(0.0f, 1.0f, placePan));
+
+	// A beat that names someone lying there turns the view to them in the same way, and back once it closes.
+	if (!DialogOpen()) beatLook = false;
+	lookPan = Saturatef(lookPan + (beatLook ? dt : -dt) * 1.4f);
+	if (lookPan > 0.0f)
+	{
+		// And comes in close, as Hayul would, to see who lies there.
+		float k = SmoothStep(0.0f, 1.0f, lookPan);
+		target = LerpV(target, beatLookAt, k);
+		height = Lerpf(height, Minf(height, 10.0f), k);
+	}
 	camera->SetPosition(LerpV(camera->Position(), target, 1.0f - expf(-6.0f * dt)));
 	camera->orthoHeight += (height - camera->orthoHeight) * (1.0f - expf(-10.0f * dt));
 }
@@ -212,6 +241,12 @@ void Game::UpdateCamera(float dt)
 void Game::OnKeyDown(unsigned char key)
 {
 	if (key >= 'A' && key <= 'Z') key = key - 'A' + 'a';
+
+	if (onTitle && CinemaPlaying())
+	{
+		SkipCinema();
+		return;
+	}
 
 	if (optionsOpen)
 	{
@@ -311,7 +346,9 @@ void Game::OnKeyDown(unsigned char key)
 		player->rollTimer = kRollTime;
 		player->rollCooldown = kRollCooldown;
 		player->rollAngle = 0.0f;
-		player->rollDir = Vec3(sinf(player->Yaw()), 0.0f, cosf(player->Yaw()));
+		// The way the feet are going, even while the body still faces an aimed blow; standing, the way it faces.
+		player->rollDir = Length(walkDir) > 0.5f ? walkDir : Vec3(sinf(player->Yaw()), 0.0f, cosf(player->Yaw()));
+		player->SetYaw(atan2f(player->rollDir.x, player->rollDir.z));
 		audio.Play(SND_ROLL);
 		return;
 	}
@@ -385,6 +422,7 @@ void Game::Render()
 	float placeHeight;
 	if (panMemo >= 0 && MemoPlace(panMemo, placeAt, placeHeight))
 		screenFx.focus = LerpV(screenFx.focus, placeAt + Vec3(0.0f, placeHeight * 0.5f, 0.0f), SmoothStep(0.0f, 1.0f, placePan));
+	if (lookPan > 0.0f) screenFx.focus = LerpV(screenFx.focus, beatLookAt + Vec3(0.0f, 0.4f, 0.0f), SmoothStep(0.0f, 1.0f, lookPan));
 	renderer->SetScreenFx(screenFx);
 	renderer->SetCutaway(player->Position(), cutaway);
 
@@ -396,6 +434,12 @@ void Game::Render()
 	if (level == LEVEL_ROUTE)
 	{
 		PrepareChunkView();
+		// The ring round whoever a beat looks at, and once it has faded, off again.
+		if (lookPan > 0.0f || lookOutlined)
+		{
+			OutlineAround(beatLookAt, 2.5f, SmoothStep(0.0f, 1.0f, lookPan));
+			lookOutlined = lookPan > 0.0f;
+		}
 		// While a find is held up, only it keeps its ring and its light; the place waits until the dialog closes.
 		if (outlineMemo >= 0)
 		{
@@ -447,6 +491,14 @@ void Game::Render()
 	hudRightBottom = 0.0f;
 	hudObjectiveRight = 0.0f;
 	hotspots.clear();
+	if (onTitle && CinemaShown())
+	{
+		// The film over everything; as it fades the title's morning shows through.
+		DrawTitleScreen();
+		DrawCinema();
+		renderer->EndUI();
+		return;
+	}
 	if (onTitle)
 		DrawTitleScreen();
 	else if (level == LEVEL_VILLAGE)
@@ -524,6 +576,7 @@ void Game::GatherLights(const Vec3& view)
 	std::vector<ItemActor*> items = LiveItems();
 	for (size_t i = 0; i < items.size(); ++i)
 	{
+		if (!items[i]->visible) continue;
 		Vec3 pos = items[i]->WorldPosition() + Vec3(0.0f, 0.5f, 0.0f);
 		lights.push_back({ pos, Vec3(0.70f, 0.95f, 0.75f) * 0.6f, 2.5f, DistXZ(pos, view) });
 	}

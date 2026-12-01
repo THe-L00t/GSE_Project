@@ -1,4 +1,5 @@
-# Makes every sound the game plays with ACE-Step 1.5 (local, V:\tools\ACE-Step-1.5), then cuts, loops, levels and
+# Makes the screen sounds, the beds and the music with ACE-Step 1.5 (local, V:\tools\ACE-Step-1.5; the other effects
+# are make_sfx.py since 2026-11-30), then cuts, loops, levels and
 # encodes it to SimpleGame/Assets/Audio/<name>.ogg. The script is the source: the same seeds give the same takes.
 #   python Art/Audio/make_audio.py                 all, reusing takes already in Art/Audio/raw
 #   python Art/Audio/make_audio.py hit deer        only these
@@ -37,54 +38,10 @@ NO_MUSIC = "no melody, no other instruments"
 #   cut = (mode, variants, seconds[, highpass, lowpass])
 #   kind loop: cut = (seconds kept, crossfade[, highpass, lowpass])
 #   kind music: cut = (crossfade,), bpm in the prompt tuple's fifth place
+#   kind cue: played once under a film, cut = (seconds kept, fade in, fade out), bpm as music
 SPEC = {
-	# the body
-	"step_soft":   ("sfx", "solo brushes on snare drum, very soft single taps with space between, " + NO_MUSIC, 10, 101, ("onset", 6, 0.18, 150, 5000)),
-	"step_hard":   ("sfx", "solo wood block and claves, dry single taps with space between, " + NO_MUSIC, 10, 102, ("onset", 6, 0.12, 200, 7000)),
-	"step_snow":   ("sfx", "solo shaker, soft single crunchy shakes with space between, " + NO_MUSIC, 10, 103, ("onset", 6, 0.22, 300, 6000)),
-	"step_wet":    ("sfx", "solo hand drum played with wet fingers, soft muted slaps with space between, " + NO_MUSIC, 10, 104, ("onset", 6, 0.20, 120, 4000)),
-	"roll":        ("sfx", "solo ocean drum, one quick swell of rolling beads, " + NO_MUSIC, 10, 105, ("chunks", 2, 0.60, 100, 8000)),
-	"swing":       ("sfx", "reverse cymbal whoosh, single fast swish of air, " + NO_MUSIC, 10, 106, ("chunks", 3, 0.32, 300, 9000)),
-	"swing_hand":  ("sfx", "soft breathy flute air puff, single short whoosh, extended technique, " + NO_MUSIC, 10, 107, ("chunks", 3, 0.25, 300, 8000)),
-	"hit":         ("sfx", "solo taiko drum, single heavy hits with long silences, " + NO_MUSIC, 10, 108, ("onset", 5, 0.35, 40, 6000)),
-	"hit_final":   ("sfx", "solo bass drum and tam-tam, one huge hit, " + NO_MUSIC, 10, 109, ("onset", 2, 0.90, 30, 8000)),
-	"release":     ("sfx", "ethereal glass harmonica and celesta, a rising shimmering arpeggio dissolving into air, dreamy", 10, 110, ("head", 2, 1.8)),
-	"player_hurt": ("sfx", "solo low tom drum, single muffled thump with a short cello scrape, " + NO_MUSIC, 10, 111, ("onset", 3, 0.45, 40, 5000)),
-	"sleep":       ("sfx", "slow descending celesta and soft pad, sinking into sleep, dreamy lullaby fragment", 10, 112, ("head", 1, 3.0)),
-	"wake":        ("sfx", "soft rising harp glissando and wind chimes, waking up, gentle", 10, 113, ("head", 1, 2.5)),
-	"eat":         ("sfx", "solo guiro, a few quick soft scrapes, crunchy, " + NO_MUSIC, 10, 114, ("chunks", 2, 0.8, 200, 7000)),
-	"drink":       ("sfx", "solo water drum, soft gulping bubbling tones, " + NO_MUSIC, 10, 115, ("chunks", 2, 0.9, 80, 5000)),
-	"herb":        ("sfx", "soft rustling shaker and a gentle wind chime, healing, " + NO_MUSIC, 10, 116, ("head", 1, 1.2)),
-	"pickup":      ("sfx", "solo kalimba, two quick bright notes, short", 10, 117, ("onset", 3, 0.5)),
-	"relic":       ("sfx", "music box and celesta, a warm short four-note motif, nostalgic, dreamy", 10, 118, ("head", 1, 2.2)),
-	"torch":       ("sfx", "solo claves, single dry clicks with space between, " + NO_MUSIC, 10, 119, ("onset", 2, 0.10, 300, 9000)),
-	"level_up":    ("sfx", "bright celesta and harp, short triumphant rising arpeggio, sparkling, dreamy", 10, 120, ("head", 1, 2.5)),
-	"cold":        ("sfx", "solo flute breath tones, shivering trembling breath, extended technique, " + NO_MUSIC, 10, 121, ("chunks", 2, 1.2, 200, 6000)),
-	# the creatures
-	"mite_idle":   ("sfx", "solo violin col legno and sul ponticello, scratchy insect-like clicking, extended technique, " + NO_MUSIC, 10, 131, ("chunks", 4, 0.5, 400, 9000)),
-	"mite_alert":  ("sfx", "solo violin, sharp rising tremolo screech, sul ponticello, short, extended technique", 10, 132, ("head", 1, 0.6, 300, 9000)),
-	"mite_attack": ("sfx", "solo violin, quick scratchy col legno battuto burst, extended technique, " + NO_MUSIC, 10, 133, ("onset", 3, 0.45, 300, 9000)),
-	"mite_hurt":   ("sfx", "solo violin pizzicato snap with a short squeak, extended technique", 10, 134, ("onset", 3, 0.30, 300, 9000)),
-	"husk_idle":   ("sfx", "solo shakuhachi breath tones, airy hollow breathing, extended technique, " + NO_MUSIC, 10, 135, ("chunks", 3, 1.6, 150, 6000)),
-	"husk_alert":  ("sfx", "solo bass flute, hollow sigh rising, breathy, extended technique", 10, 136, ("head", 1, 1.0, 100, 6000)),
-	"husk_attack": ("sfx", "fast cloth flutter, flapping snare brush sweep and a breathy flute burst, " + NO_MUSIC, 10, 137, ("chunks", 3, 0.6, 150, 7000)),
-	"husk_hurt":   ("sfx", "solo bass flute, short breathy gasp, extended technique", 10, 138, ("onset", 3, 0.5, 100, 6000)),
-	"boar_idle":   ("sfx", "solo contrabassoon, slow low snoring breaths, extended technique, " + NO_MUSIC, 10, 139, ("chunks", 3, 1.5, 30, 3000)),
-	"boar_alert":  ("sfx", "solo contrabassoon and tuba, sudden low grunting snort, extended technique, " + NO_MUSIC, 10, 140, ("onset", 2, 0.8, 30, 4000)),
-	"boar_attack": ("sfx", "low tom drums galloping rumble and contrabassoon growl, charging, short, " + NO_MUSIC, 10, 141, ("chunks", 2, 1.2, 30, 5000)),
-	"boar_hurt":   ("sfx", "solo contrabassoon, short low squealing grunt, extended technique", 10, 142, ("onset", 3, 0.5, 30, 4000)),
-	"deer":        ("sfx", "soft tuned temple bells and wind chimes, a few gentle distant tones, dreamy", 10, 143, ("chunks", 3, 1.6)),
-	# the hands
-	"well":        ("sfx", "solo water drum and a wooden bucket knock, splashing bubbling tones, " + NO_MUSIC, 10, 151, ("head", 1, 1.5, 60, 6000)),
-	"forage":      ("sfx", "solo shaker and soft rustle, leaves and soil, quick, " + NO_MUSIC, 10, 152, ("chunks", 3, 0.6, 200, 7000)),
-	"paper":       ("sfx", "soft brush sweep on snare drum like paper, single gentle swish, " + NO_MUSIC, 10, 153, ("chunks", 2, 0.5, 300, 9000)),
-	"pencil":      ("sfx", "solo snare brush, light scratchy scribbling strokes, " + NO_MUSIC, 10, 154, ("chunks", 2, 0.8, 500, 9000)),
-	"place":       ("sfx", "single soft singing bowl tone, warm, gentle", 10, 155, ("head", 1, 2.0)),
-	"dream":       ("sfx", "dreamy glass harmonica and reversed piano swell, nostalgic shimmer", 10, 156, ("head", 1, 2.5)),
-	"roast":       ("sfx", "soft vinyl crackle texture and sizzling brushes, campfire, " + NO_MUSIC, 10, 157, ("chunks", 1, 1.5, 300, 8000)),
-	"build":       ("sfx", "solo wood block and mallet, several hammering knocks, workshop, " + NO_MUSIC, 10, 158, ("chunks", 3, 1.2, 80, 7000)),
-	"jar":         ("sfx", "ceramic clay pot udu drum, a hollow knock and soft pouring, " + NO_MUSIC, 10, 159, ("head", 1, 1.0, 60, 6000)),
-	"climb":       ("sfx", "metal percussion, rusty metal clanks, steel pipe hits, " + NO_MUSIC, 10, 160, ("onset", 3, 0.6, 100, 8000)),
+	# The sounds of the body, the creatures and the hands moved to make_sfx.py (Stable Audio 3) on 2026-11-30:
+	# ACE-Step played them as notes. Only the screen's own sounds, the beds and the music stay here.
 	# the screen
 	"ui_open":     ("sfx", "soft woody kalimba note with a paper swish, short, gentle", 10, 171, ("head", 1, 0.35)),
 	"ui_close":    ("sfx", "soft low kalimba note, short, gentle, descending", 10, 172, ("head", 1, 0.30)),
@@ -119,6 +76,8 @@ SPEC = {
 	"bgm_ending":        ("music", "emotional orchestral ambient, piano and strings, lantern lights rising into a great tree, farewell and a new home, hopeful, tender", 120, 310, (5.0,), 64),
 	"bgm_memory":        ("music", "dreamy reversed piano and soft tape-warped pads, a faded memory, sepia, lo-fi ambient, nostalgic", 75, 311, (4.0,), 60),
 	"bgm_combat":        ("music", "tense ambient percussion, low taiko drums and pulsing strings, dark but dreamy, not aggressive, steady", 90, 312, (3.0,), 100),
+	# the opening cinema's cue (2026-12-01): one take, not looped, cut to the film's 41 s (12-01 slowed twice) and a tail into the title
+	"bgm_opening":       ("cue", "cinematic ambient film score, misty dawn over a quiet Korean village by a drying pond, soft felt piano and distant gayageum over a warm low pad, a slow swell of low strings and unease, then shimmering celesta and glassy bells as glowing spores drift down, wonder and quiet sorrow, gentle", 66, 318, (43.0, 0.05, 3.6), 60),
 	"bgm_title":         ("music", "slow dreamy ambient overture, soft felt piano and distant gayageum over a warm misty pad, morning fog over a sleeping Korean village, glowing spores drifting, tender, hopeful, quiet", 90, 313, (4.0,), 62),
 }
 
@@ -341,6 +300,12 @@ def build(name, fresh):
 		hp, lp = (cut[2], cut[3]) if len(cut) > 2 else (None, None)
 		x = make_loop(band(load(raw, True), hp, lp), length, crossfade)
 		write_ogg(level(x, rms_db=-22.0), name, 3)
+		return 1
+	if kind == "cue":
+		# From the first sound, as long as the film, faded out under the title.
+		length, fade_in, fade_out = cut[:3]
+		x = trim_silence(load(raw, False), -50.0)[:int(length * SR)]
+		write_ogg(level(envelope(x, fade_in, fade_out), rms_db=-19.0), name, 5)
 		return 1
 	x = load(raw, False)
 	x = make_loop(x, len(trim_silence(x, -50.0)) / SR - 2.0 - cut[0] - 0.5, cut[0])

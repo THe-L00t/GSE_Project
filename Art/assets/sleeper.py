@@ -96,7 +96,9 @@ def materials(elder):
 		skin=mat.get("skin"),
 		eye=mat.make("eye", (0.06, 0.05, 0.05), pattern="plain", rough=0.3, grime=0.0, edge=0.0, bump=0.0),
 		straw=straw("straw_mat", (0.50, 0.43, 0.29), (0.30, 0.24, 0.16)),
-		binding=mat.make("straw_binding", (0.30, 0.24, 0.16), pattern="cloth", rough=0.95, bump=0.4),
+		# The neighbour's mat has a pale bound edge, which frames where a person lies against the dark ground.
+		binding=mat.make("straw_binding", (0.30, 0.24, 0.16), pattern="cloth", rough=0.95, bump=0.4) if elder else
+				mat.make("straw_binding_pale", (0.70, 0.64, 0.50), pattern="cloth", rough=0.95, bump=0.4),
 		moss=mat.get("moss"),
 		moss_dark=mat.get("moss_dark"),
 		moss_light=mat.make("moss_light", "moss_light", pattern="moss", rough=0.95, bump=0.5),
@@ -121,11 +123,12 @@ def materials(elder):
 			stem=mat.make("mushroom_stem", (0.80, 0.77, 0.68), pattern="plain", rough=0.7, bump=0.1),
 		)
 	else:
+		# A faded blue jacket (2026-11-30): grey cloth vanished into the moss and the road at the game's distance.
 		M.update(
 			hair=mat.make("hair_grey", (0.22, 0.21, 0.20), pattern="hair", rough=0.7, bump=0.35),
-			top=mat.get("cloth_grey"),
-			band=mat.make("cloth_grey_dark", (0.27, 0.27, 0.26), pattern="cloth", rough=0.92, bump=0.45),
-			collar=mat.make("cloth_grey_dark", (0.27, 0.27, 0.26), pattern="cloth", rough=0.92, bump=0.45),
+			top=mat.make("jacket_faded_blue", (0.36, 0.46, 0.56), pattern="cloth", rough=0.9, bump=0.4, grime=0.4),
+			band=mat.make("jacket_band", (0.26, 0.33, 0.40), pattern="cloth", rough=0.92, bump=0.45),
+			collar=mat.make("shirt_cream", (0.74, 0.70, 0.60), pattern="cloth", rough=0.9, bump=0.3),
 			legs=mat.make("trousers_grey", (0.27, 0.27, 0.28), pattern="cloth", rough=0.9, bump=0.45),
 			shoe=mat.get("rubber"),
 			pillow=mat.make("pillow_cloth", (0.58, 0.55, 0.47), pattern="cloth", rough=0.9, bump=0.3),
@@ -278,8 +281,9 @@ def make(name, elder):
 		part(geo.box((0.40, 0.22, 0.04), (0.01, -1.005, 0.095), (0, 0, 2), mat=M["pillow_fold"], bevel=0.016, name="pillow_fold"), "hips")
 
 	# Head on the pillow, face up, eyes closed.
-	hc = Vector((0, -0.955, 0.215 if not elder else 0.235))
-	hr = (0.125, 0.14, 0.12) if not elder else (0.122, 0.132, 0.117)
+	# The neighbour's head a little larger than life, as the props' people are, so it reads from the game's height.
+	hc = Vector((0, -0.97, 0.245 if not elder else 0.235))
+	hr = (0.15, 0.165, 0.142) if not elder else (0.122, 0.132, 0.117)
 	part(geo.sphere(hr, tuple(hc), mat=M["skin"], segments=22, rings=14, name="head"), "head")
 	face_z = hc.z + hr[2]
 	for sx in (1.0, -1.0):
@@ -294,7 +298,7 @@ def make(name, elder):
 		part(geo.cylinder(0.011, 0.20, (0.10, hc.y - 0.03, 0.12), (90, 0, 10), mat=M["pin"], segments=8, name="binyeo"), "head")
 		part(geo.sphere(0.019, (0.118, hc.y - 0.13, 0.12), mat=M["pin"], segments=10, rings=8, name="binyeo_knob"), "head")
 	else:
-		part(geo.blob((0.132, 0.145, 0.135), (0, hc.y - 0.035, hc.z - 0.03), mat=M["hair"], lumpy=0.04, seed=2, name="hair"), "head")
+		part(geo.blob((0.158, 0.17, 0.158), (0, hc.y - 0.04, hc.z - 0.035), mat=M["hair"], lumpy=0.04, seed=2, name="hair"), "head")
 	part(geo.tube([(0, -0.86, 0.17), (0, -0.74, 0.15)], 0.052, mat=M["skin"], segments=12, name="neck"), "neck")
 	ring = [(0.075 * math.cos(a / 12.0 * math.tau), -0.775, 0.15 + 0.065 * math.sin(a / 12.0 * math.tau)) for a in range(13)]
 	part(geo.tube(ring, 0.02, mat=M["collar"], segments=8, name="collar"), "neck")
@@ -350,17 +354,19 @@ def make(name, elder):
 	if elder:
 		profile = [(-0.76, 0.24), (-0.62, 0.255), (-0.46, 0.258), (-0.32, 0.25), (-0.15, 0.215), (0.0, 0.19), (0.13, 0.16)]
 	else:
-		profile = [(-0.64, 0.232), (-0.50, 0.245), (-0.30, 0.235), (-0.10, 0.212), (0.15, 0.188), (0.38, 0.16), (0.50, 0.145)]
+		# From the belly down only, so the jacket, the shoulders and the arms show: a person under a moss quilt,
+		# not a mound (2026-11-30).
+		profile = [(-0.30, 0.235), (-0.20, 0.228), (-0.10, 0.212), (0.15, 0.188), (0.38, 0.16), (0.50, 0.145)]
 	soft.append(moss_weights(blanket(profile, M["moss"], 7), hip_y, belly_y, neck_y))
 	# Clumps of moss on the blanket (they ride the breath where they lie), and lumpy spills down onto the mat.
 	rnd = geo.rng(17 if elder else 5)
 	tones = ["moss_light", "moss_light", "moss", "moss", "moss_dark"]
-	motes = [(0.10, -0.42), (-0.14, -0.05), (0.12, 0.30)]
+	motes = [(0.10, -0.18), (-0.14, 0.05), (0.12, 0.30)]
 	if elder:
 		motes = [(0.10, -0.55), (-0.15, -0.20), (0.13, 0.04)]
 	y_lo, y_hi = profile[0][0] + 0.04, profile[-1][0] - 0.04
 	placed = 0
-	while placed < (24 if elder else 18):
+	while placed < (24 if elder else 11):
 		x, y = rnd.uniform(-0.21, 0.21), rnd.uniform(y_lo, y_hi)
 		if any(abs(x - mx) < 0.07 and abs(y - my) < 0.07 for mx, my in motes):
 			continue

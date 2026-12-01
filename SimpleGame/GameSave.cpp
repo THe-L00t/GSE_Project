@@ -418,9 +418,13 @@ bool Game::SaveToSlot(int slot)
 	WriteBools(file, "neighborMet", neighborMet, kNeighborCount);
 	WriteInts(file, "neighborTalks", neighborTalks, kNeighborCount);
 	fprintf(file, "neighborsSeen=%d\n", neighborsSeen ? 1 : 0);
+	fprintf(file, "yeoulStage=%d\nyeoulTip=%d\n", yeoulStage, yeoulTip);
+	WriteBools(file, "placeSeen", placeSeen, PLACE_COUNT);
+	fprintf(file, "riceRecalled=%d\nyeoulGardenTold=%d\nyeoulGardenThanked=%d\nwifeStage=%d\nwifeDreamSeen=%d\n", riceRecalled ? 1 : 0,
+			yeoulGardenTold ? 1 : 0, yeoulGardenThanked ? 1 : 0, wifeStage, wifeDreamSeen ? 1 : 0);
 
 	fprintf(file, "timeOfDay=%.9g\nseason=%d\nseasonDay=%d\nweather=%d\nweatherTimer=%.9g\n", timeOfDay, season, seasonDay, weather, weatherTimer);
-	fprintf(file, "snowCover=%.9g\nwetness=%.9g\n", snowCover, wetness);
+	fprintf(file, "snowCover=%.9g\nwetness=%.9g\nforecast=%d\n", snowCover, wetness, forecast);
 
 	// What each visited chunk has given up: finds taken, creatures waiting to come back, bushes picked, dreams seen.
 	for (std::unordered_map<uint64_t, ChunkState>::const_iterator it = chunkStates.begin(); it != chunkStates.end(); ++it)
@@ -532,6 +536,17 @@ bool Game::LoadFromSlot(int slot)
 	FieldBools(f, "neighborMet", neighborMet, kNeighborCount);
 	FieldInts(f, "neighborTalks", neighborTalks, kNeighborCount);
 	neighborsSeen = FieldBool(f, "neighborsSeen");
+	// Saves from before Yeoul was met in the city (v0.11 until 11-30) have no stage: under the tree if it was reached.
+	yeoulStage = FieldInt(f, "yeoulStage", rootReached ? 4 : 0, 0, 4);
+	if (rootReached) yeoulStage = 4;
+	yeoulTip = FieldInt(f, "yeoulTip", 0, 0, 16);
+	FieldBools(f, "placeSeen", placeSeen, PLACE_COUNT);
+	riceRecalled = FieldBool(f, "riceRecalled");
+	yeoulGardenTold = FieldBool(f, "yeoulGardenTold");
+	yeoulGardenThanked = FieldBool(f, "yeoulGardenThanked");
+	wifeStage = FieldInt(f, "wifeStage", 0, 0, 3);
+	wifeDreamSeen = FieldBool(f, "wifeDreamSeen");
+	yeoulTimer = 0.0f;
 	RefreshHomeLooks();
 
 	timeOfDay = Clampf(FieldFloat(f, "timeOfDay", timeOfDay), 0.0f, 0.999f);
@@ -539,6 +554,7 @@ bool Game::LoadFromSlot(int slot)
 	for (int i = 0; i < SEASON_COUNT; ++i) seasonWeight[i] = i == season ? 1.0f : 0.0f;
 	seasonDay = FieldInt(f, "seasonDay", 0, 0, 1000);
 	weather = FieldInt(f, "weather", WEATHER_CLEAR, 0, WEATHER_COUNT - 1);
+	forecast = FieldInt(f, "forecast", -1, -1, WEATHER_COUNT - 1);
 	weatherTimer = FieldFloat(f, "weatherTimer", 60.0f);
 	snowCover = Saturatef(FieldFloat(f, "snowCover", 0.0f));
 	wetness = Saturatef(FieldFloat(f, "wetness", 0.0f));
@@ -564,6 +580,7 @@ bool Game::LoadFromSlot(int slot)
 	player->SetYaw(FieldFloat(f, "yaw", 0.0f));
 	camera->SetPosition(player->Position());
 	camera->orthoHeight = viewHeight;
+	PlaceYeoul();
 	StreamChunks();
 	UpdateChunkActivation();
 

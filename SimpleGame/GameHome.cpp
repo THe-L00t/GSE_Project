@@ -18,9 +18,70 @@ namespace
 	const float kLateReach = 2.2f;      // from the spot one stands at to use it
 	const float kSettleCard = 8.0f;     // how long the closing title shows
 
-	// What each part of the home takes.
-	const int kHomeScrap[kHomeProjects] = { 6, 4, 2, 3 };
-	const int kHomeSeeds[kHomeProjects] = { 0, 0, 3, 0 };
+	// What each part of the home takes (ContentDesign.md 6.7): the find from its place in the city, and a little to
+	// build with, which comes on the way there.
+	const int kHomeScrap[kHomeProjects] = { 3, 2, 1, 1 };
+	const int kHomeSeeds[kHomeProjects] = { 0, 0, 1, 0 };
+	const int kHomeKey[kHomeProjects] = { ITEM_TOOLBOX, ITEM_PULLEY, ITEM_SEED_JAR, ITEM_EMBER };
+	const char* kKeyName[kHomeProjects] = { "연장 상자", "도르래와 줄", "씨앗 단지", "불씨" };
+	const char* kKeySubject[kHomeProjects] = { "연장 상자가", "도르래와 줄이", "씨앗 단지가", "불씨가" };
+	const char* kPlaceGoal[PLACE_COUNT] = { "철물점의 연장 상자", "급수탑의 도르래", "여울의 꽃밭 씨앗 단지", "옛 절터의 불씨 (밤에만)" };
+	const int kLateWife = HOME_SPOT_COUNT + 4;
+
+	// What each place gives, as Hayul finds it.
+	const char* kKeyFind[PLACE_COUNT][3] =
+	{
+		{ "(계산대 밑에 빨간 연장 상자가 있다. 뚜껑 안쪽에 매직 글씨. 「외상 사절 · 단골은 예외」)",
+		  "(망치, 톱, 녹슨 못 한 봉지. 주인이 아끼던 것들이다.)",
+		  "이거면 무너진 쉼터를 고칠 수 있겠다." },
+		{ "(급수탑 발치에 도르래가 줄째 감겨 있다. 누가 내려놓고 간 것처럼.)",
+		  "(줄 끝에 녹슨 두레박 손잡이만 매달려 있다.)",
+		  "우물에 걸면, 다시 물을 길을 수 있다." },
+		{ "(의자 위에 작은 씨앗 단지. 서툰 글씨의 이름표. 「여울이 밭 — 엄마 아빠 거」)",
+		  "(꽃 사이에 두 사람이 나란히 잠들어 있다. 여울이 매일 와서 얘기한다던.)",
+		  "씨앗, 고맙게 쓸게요. 여울이 밭도 같이 키울게요." },
+		{ "(석등 불창 안에 불씨가 아직 붉다. 몇 해를 꺼지지 않고.)",
+		  "(누가 이 불을 지켰을까. 석등 곁에 스님 한 분이 잠들어 있다.)",
+		  "할머니 등불처럼. 집 앞 석등에 옮겨 붙이자." },
+	};
+
+	// The memory each place brings back (the four that used to come with levels 4 to 7, by index), and the temple's own.
+	const int kPlaceRecall[PLACE_COUNT] = { 3, 0, 1, -1 };
+	const char* kTempleRecall[] =
+	{
+		"할머니는 섣달그믐이면 장독대 위에 초를 켜 두었다.",
+		"\"불이 있으면 돌아올 사람이 길을 안다.\" 그땐 그 말을 몰랐다.",
+	};
+
+	// Dohyeon's wife (ContentDesign.md 6.7).
+	const char* kWifeAsk[] =
+	{
+		"(도현이 수첩을 덮고 한참 도시 쪽을 본다.) ...하나 부탁해도 되겠냐.",
+		"아내가 저 도시 어딘가에 잠들어 있다. 노란 우산을 쥐고 있을 거다. 비 오는 날 나갔으니까.",
+		"찾으면 이걸 곁에 놔 다오. (수첩 한 장을 찢어 건넨다.) 나는... 저기까지 갈 자신이 없다.",
+	};
+	const char* kWifePage[] =
+	{
+		"(노란 우산 곁에 수첩 한 장을 끼워 두었다.)",
+		"(도현 아저씨의 글씨. 「여보, 나무 밑에서 기다리고 있소. 무가 났다오.」)",
+	};
+	const char* kWifeThanks[] =
+	{
+		"...그랬구나. 우산, 아직 쥐고 있더냐.",
+		"(도현이 안경을 벗어 한참 닦는다.) 고맙다. 이건 모아 둔 자재다. 집에 보태라.",
+	};
+	const char* kWifeEnding = "(도현 아저씨는 수첩을 덮고, 오래 도시 쪽을 바라본다.)";
+
+	const char* kYeoulGarden[] =
+	{
+		"씨앗? 내 꽃밭에 있어! 엄마 아빠 옆에.",
+		"의자 위에 단지 있지? 그거 가져가. 원래 집 밭에 심으려던 거야.",
+	};
+	const char* kYeoulGardenThanks[] =
+	{
+		"우리 엄마 아빠 봤어? ...예쁘게 자지?",
+		"씨앗 잘 심어 줘. 무 나면 나 하나!",
+	};
 
 	const float kGardenGrow = 45.0f;    // game seconds for each radish to come up
 	const int   kGardenRows = 6;
@@ -95,9 +156,10 @@ namespace
 	const float kNeighborFront[2] = { 11.0f, 18.0f };
 	const float kNeighborSide[2] = { -14.0f, 15.0f };
 
+	// Yeoul has brought Hayul here; the one waiting under the tree is the grown-up she talked of.
 	const char* kNeighborSeenLines[] =
 	{
-		"(나무 밑에 사람이 있다. 할머니 말고는 처음 보는, 깨어 있는 사람이.)",
+		"(나무 밑에 어른 하나가 서 있다. 여울이 손을 흔든다. \"도현 아저씨!\")",
 	};
 
 	// The dialog box draws each line as one row, so none is longer than the widest the village already has.
@@ -119,7 +181,8 @@ namespace
 	const char* kDohyeonMeetEnd[] =
 	{
 		"(도현이 한동안 말이 없다.) ...그랬구나. 그럼 저 집은 네 몫이다.",
-		"모자란 건 잠든 도시에 있다. 건물 사이에도, 허물이 지닌 것 중에도.",
+		"모자란 건 잠든 도시에 있다. 연장은 철물점에, 도르래는 급수탑에.",
+		"씨앗은 여울이한테 물어봐라. 불씨는... 옛 절 석등이 아직 안 꺼졌다더구나. 밤에만 보인다지.",
 		"옛 사람들 물건이지만, 이제 쓸 사람이 써야지.",
 	};
 	const char* kDohyeonMore[] =
@@ -136,6 +199,19 @@ namespace
 		"그래서 난 포자가 하나도 안 졸려.",
 		"(손바닥에 내려앉은 포자를 후 불어 날린다.)",
 		"얘네는 나무한테 가는 길이야. 길만 안 막으면 괜찮아.",
+		"너도 나무한테 가는 거지? 나 길 알아. 따라와!",
+	};
+	// Met at the city's edge (2026-11-30), she walks ahead; by the parents she stops and lets Hayul go on alone.
+	const char* kYeoulStop[] =
+	{
+		"(여울이 걸음을 멈추고, 앞쪽을 가리킨다.) ...저기, 누가 자고 있어.",
+		"나 여기서 기다릴게.",
+	};
+	const char* kYeoulSleeve[] =
+	{
+		"(여울이 다가와 하율 소매 끝을 살짝 잡는다.)",
+		"...우리 엄마 아빠도 자. 그래도 나는 매일 가서 얘기해.",
+		"같이 가자. 나무가 기다려.",
 	};
 	// What she knows of living in the spores, each of it true of the world: water, rain, a held breath, a lantern.
 	const char* kYeoulTips[] =
@@ -210,6 +286,167 @@ void Game::PlaceNeighbors()
 		n->SetYaw(kPi * 0.25f + turn[i]);
 		neighborNpc[i] = n;
 	}
+	PlaceYeoul();
+}
+
+Vec3 Game::YeoulHomeSpot() const
+{
+	const float k = 0.70710678f;
+	return routeMap.Sites().root + Vec3((kNeighborFront[1] + kNeighborSide[1]) * k, 0.0f, (kNeighborFront[1] - kNeighborSide[1]) * k);
+}
+
+Vec3 Game::YeoulEdgeSpot() const
+{
+	// Where the way in from the town meets the sleeping city, a few steps to the side of it.
+	const StorySites& s = routeMap.Sites();
+	Vec3 side(s.toTown.z, 0.0f, -s.toTown.x);
+	return s.root + s.toTown * ((float)kCityChunks * kChunkSize - 10.0f) + side * 3.0f;
+}
+
+void Game::PlaceYeoul()
+{
+	NpcActor* n = neighborNpc[1];
+	if (n == nullptr) return;
+	if (yeoulStage >= 4)
+	{
+		n->SetPosition(YeoulHomeSpot());
+		n->SetYaw(kPi * 0.25f - 0.5f);
+	}
+	else if (yeoulStage == 0)
+	{
+		n->SetPosition(YeoulEdgeSpot());
+		n->SetYaw(atan2f(routeMap.Sites().toTown.x, routeMap.Sites().toTown.z));
+	}
+	else
+	{
+		// On the way with Hayul: a step behind, wherever that is now.
+		n->SetPosition(player->Position() - Vec3(sinf(player->Yaw()), 0.0f, cosf(player->Yaw())) * 2.0f);
+	}
+}
+
+bool Game::WalkNpc(NpcActor& n, const Vec3& to, float dt)
+{
+	Vec3 pos = n.Position();
+	Vec3 d(to.x - pos.x, 0.0f, to.z - pos.z);
+	float left = Length(d);
+	n.walking = false;
+	if (left < 0.4f) return true;
+
+	// Ahead of Hayul by a few steps; one who falls behind is waited for, facing back.
+	float behind = DistXZ(player->Position(), pos);
+	if (behind > 9.0f)
+	{
+		Vec3 back = player->Position() - pos;
+		n.SetYaw(atan2f(back.x, back.z));
+		return false;
+	}
+	float speed = behind < 4.0f ? 3.0f : 2.4f;
+	Vec3 from = pos;
+	pos = pos + d * (Minf(speed * dt, left) / left);
+	ResolveRouteCollisions(pos, n.collider.radius);
+
+	// Caught on a corner the steering cannot get round: after a few seconds she simply catches up behind Hayul.
+	npcStuck = DistXZ(pos, from) < speed * dt * 0.25f ? npcStuck + dt : 0.0f;
+	if (npcStuck > 4.0f)
+	{
+		npcStuck = 0.0f;
+		pos = player->Position() - Vec3(sinf(player->Yaw()), 0.0f, cosf(player->Yaw())) * 2.0f;
+	}
+	n.SetPosition(pos);
+	n.SetYaw(atan2f(d.x, d.z));
+	n.walking = true;
+	return false;
+}
+
+void Game::UpdateYeoul(float dt)
+{
+	NpcActor* n = neighborNpc[1];
+	if (n == nullptr) return;
+	const StorySites& s = routeMap.Sites();
+	const Vec3& pos = player->Position();
+	n->walking = false;
+
+	// However the way was taken (F5, a load, a long sleep), she is never left behind what has happened.
+	if (rootReached && yeoulStage < 3)
+	{
+		yeoulStage = 3;
+		PlaceYeoul();
+	}
+	else if (parentsFound && yeoulStage < 2)
+	{
+		yeoulStage = 2;
+		yeoulTimer = 0.0f;
+		PlaceYeoul();
+	}
+
+	switch (yeoulStage)
+	{
+	case 0:
+		if (deathTimer < 0.0f && !DialogOpen() && DistXZ(pos, n->Position()) < 18.0f && PlaceInSight(n->Position(), 1.2f))
+		{
+			Vec3 d = pos - n->Position();
+			n->SetYaw(atan2f(d.x, d.z));
+			neighborMet[1] = true;
+			yeoulStage = 1;
+			yeoulTimer = 0.0f;
+			QueueBeat(MakeBeat("여울", kYeoulMeet, LineCount(kYeoulMeet)));
+		}
+		break;
+
+	case 1:
+	{
+		if (DialogOpen()) break;
+		Vec3 stop = s.parents + s.toTown * 10.0f;
+		if (WalkNpc(*n, stop, dt))
+		{
+			Vec3 d = s.parents - n->Position();
+			n->SetYaw(atan2f(d.x, d.z));
+			if (DistXZ(pos, n->Position()) < 8.0f)
+			{
+				QueueBeat(MakeBeat("여울", kYeoulStop, LineCount(kYeoulStop)));
+				yeoulStage = 2;
+				yeoulTimer = 0.0f;
+			}
+			break;
+		}
+		// What she knows of the spores, one thing at a time as they walk.
+		yeoulTimer += dt;
+		if (n->walking && yeoulTimer > 9.0f && yeoulTip < LineCount(kYeoulTips))
+		{
+			yeoulTimer = 0.0f;
+			const char* tip[] = { kYeoulTips[yeoulTip++] };
+			Narrate("여울", tip, 1);
+		}
+		break;
+	}
+
+	case 2:
+		// The parents told, a few quiet seconds, then her hand on Hayul's sleeve.
+		if (!parentsFound || DialogOpen() || !storyQueue.empty()) break;
+		yeoulTimer += dt;
+		if (yeoulTimer < 3.0f) break;
+		{
+			Vec3 d = pos - n->Position();
+			n->SetYaw(atan2f(d.x, d.z));
+			if (DistXZ(pos, n->Position()) > 6.0f) n->SetPosition(pos - Vec3(sinf(player->Yaw()), 0.0f, cosf(player->Yaw())) * 2.5f);
+		}
+		QueueBeat(MakeBeat("여울", kYeoulSleeve, LineCount(kYeoulSleeve)));
+		yeoulStage = 3;
+		break;
+
+	case 3:
+		if (DialogOpen()) break;
+		// Once the tree is reached she goes on home by herself if Hayul goes off elsewhere.
+		if (WalkNpc(*n, YeoulHomeSpot(), dt) || (rootReached && DistXZ(pos, n->Position()) > 30.0f))
+		{
+			yeoulStage = 4;
+			PlaceYeoul();
+		}
+		break;
+
+	default:
+		break;
+	}
 }
 
 const char* Game::NeighborName(int who)
@@ -230,7 +467,8 @@ void Game::TalkToNeighbor(int who)
 		neighborMet[who] = true;
 		if (who == 1)
 		{
-			OpenBeat(MakeBeat("여울", kYeoulMeet, LineCount(kYeoulMeet)));
+			// Only when the city's meeting was passed by (F5): under the tree she does not ask Hayul to follow.
+			OpenBeat(MakeBeat("여울", kYeoulMeet, LineCount(kYeoulMeet) - 1));
 			return;
 		}
 
@@ -240,6 +478,51 @@ void Game::TalkToNeighbor(int who)
 		meet.lines.insert(meet.lines.end(), kDohyeonMeetEnd, kDohyeonMeetEnd + LineCount(kDohyeonMeetEnd));
 		OpenBeat(meet);
 		return;
+	}
+
+	// What is owed comes before the talk of the day: Dohyeon's wife once the home is half built, Yeoul's seed jar.
+	if (who == 0)
+	{
+		int built = 0;
+		for (int i = 0; i < kHomeProjects; ++i) built += homeBuilt[i] ? 1 : 0;
+		if (wifeStage == 0 && built >= 2)
+		{
+			wifeStage = 1;
+			StoryBeat ask = MakeBeat("도현", kWifeAsk, LineCount(kWifeAsk));
+			char way[64], last[160];
+			WayTo(routeMap.Sites().wife, way, sizeof(way));
+			sprintf_s(last, sizeof(last), "(도현이 가리키는 쪽 — %s.)", way);
+			ask.lines.push_back(last);
+			OpenBeat(ask);
+			return;
+		}
+		if (wifeStage == 2)
+		{
+			wifeStage = 3;
+			inventory[ITEM_SCRAP] += 3;
+			OpenBeat(MakeBeat("도현", kWifeThanks, LineCount(kWifeThanks)));
+			return;
+		}
+	}
+	else
+	{
+		if (!homeBuilt[HOME_GARDEN] && inventory[ITEM_SEED_JAR] == 0 && pickups[ITEM_SEED_JAR] == 0 && !yeoulGardenTold)
+		{
+			yeoulGardenTold = true;
+			StoryBeat tell = MakeBeat("여울", kYeoulGarden, LineCount(kYeoulGarden));
+			char way[64], last[160];
+			WayTo(routeMap.Sites().place[PLACE_GARDEN], way, sizeof(way));
+			sprintf_s(last, sizeof(last), "(여울이 손가락으로 가리킨다 — %s.)", way);
+			tell.lines.push_back(last);
+			OpenBeat(tell);
+			return;
+		}
+		if (pickups[ITEM_SEED_JAR] > 0 && !yeoulGardenThanked)
+		{
+			yeoulGardenThanked = true;
+			OpenBeat(MakeBeat("여울", kYeoulGardenThanks, LineCount(kYeoulGardenThanks)));
+			return;
+		}
 	}
 
 	// After the first time: how the home stands, then one more thing, a different one each time.
@@ -271,6 +554,16 @@ void Game::TalkToNeighbor(int who)
 	else
 	{
 		beat.lines.push_back(kYeoulTips[turnIndex % LineCount(kYeoulTips)]);
+		// She can smell what weather is coming.
+		const char* kForecastLines[WEATHER_COUNT] =
+		{
+			"(코를 킁킁댄다.) 곧 맑을 거야. 멀리 가도 돼.",
+			"(코를 킁킁댄다.) 곧 비 와! 포자가 씻겨 내려가는 날이야. 도시 깊이 가려면 그때 가.",
+			"(코를 킁킁댄다.) 눈 냄새 나. 따뜻하게 하고 다녀.",
+			"(코를 킁킁댄다.) 바람이 세질 거야. 바람 거슬러 가면 힘들어.",
+			"(코를 킁킁댄다.) 포자 바람 올 거야. 그땐 집에 있어. 나는 괜찮지만.",
+		};
+		if (forecast >= 0) beat.lines.push_back(kForecastLines[forecast]);
 		if (settled) beat.lines.push_back("이제 여기 우리 동네야. 도현 아저씨랑, 너랑, 나랑.");
 		else if (homeBuilt[HOME_GARDEN]) beat.lines.push_back("(밭 쪽을 기웃거린다.) 무 나면 하나만 줘!");
 		else beat.lines.push_back("밭 만들면 나도 무 하나 줘! 약속!");
@@ -313,6 +606,83 @@ void Game::RefreshHomeLooks()
 	}
 }
 
+void Game::UpdateCityPlaces()
+{
+	if (DialogOpen()) return;
+	const StorySites& s = routeMap.Sites();
+	const Vec3& pos = player->Position();
+	for (int i = 0; i < PLACE_COUNT; ++i)
+	{
+		if (placeSeen[i] || DistXZ(pos, s.place[i]) > 14.0f || !PlaceInSight(s.place[i], 3.0f)) continue;
+		placeSeen[i] = true;
+		if (kPlaceRecall[i] >= 0) RecallAt(kPlaceRecall[i]);
+		else Narrate("하율", kTempleRecall, LineCount(kTempleRecall));
+	}
+}
+
+void Game::TellKeyFind(int itemType)
+{
+	int place = itemType - ITEM_TOOLBOX;
+	if (place < 0 || place >= PLACE_COUNT) return;
+	audio.Play(SND_PLACE);
+	StoryBeat beat = MakeBeat("하율", kKeyFind[place], 3);
+	beat.look = true;
+	beat.lookAt = routeMap.Sites().place[place];
+	QueueBeat(beat);
+}
+
+int Game::NextHomeNeed() const
+{
+	// Of the parts not built whose find is not yet in hand, the one whose place lies nearest.
+	const StorySites& s = routeMap.Sites();
+	int best = -1;
+	float bestDist = 1e9f;
+	for (int i = 0; i < kHomeProjects; ++i)
+	{
+		if (homeBuilt[i] || inventory[kHomeKey[i]] > 0) continue;
+		float d = DistXZ(player->Position(), s.place[i]);
+		if (d < bestDist)
+		{
+			bestDist = d;
+			best = i;
+		}
+	}
+	return best;
+}
+
+void Game::HomeGoalText(char* buf, size_t size) const
+{
+	int built = 0;
+	for (int i = 0; i < kHomeProjects; ++i) built += homeBuilt[i] ? 1 : 0;
+	int need = NextHomeNeed();
+	if (need < 0)
+	{
+		sprintf_s(buf, size, "부모님이 짓다 만 집을 마저 지어라 (%d/%d)  찾은 것을 가지고 집으로.  자재 %d · 씨앗 %d",
+				  built, kHomeProjects, HaveForHome(ITEM_SCRAP), HaveForHome(ITEM_SEED));
+		return;
+	}
+	char way[64];
+	WayTo(routeMap.Sites().place[need], way, sizeof(way));
+	sprintf_s(buf, size, "부모님이 짓다 만 집을 마저 지어라 (%d/%d)  다음: %s  (%s)", built, kHomeProjects, kPlaceGoal[need], way);
+}
+
+void Game::WifeFound()
+{
+	wifeDreamSeen = true;
+}
+
+void Game::LeaveNotebookPage()
+{
+	if (wifeStage != 1) return;
+	wifeStage = 2;
+	audio.Play(SND_PAPER);
+	AddInsight(1, "잠든 이 곁에 기다리는 사람의 말을 두었다.");
+	StoryBeat beat = MakeBeat("하율", kWifePage, LineCount(kWifePage));
+	beat.look = true;
+	beat.lookAt = routeMap.Sites().wife;
+	OpenBeat(beat);
+}
+
 void Game::PlaceHomeSafePoint()
 {
 	// From now on the long sleep ends at home.
@@ -326,15 +696,15 @@ void Game::UpdateHome(float dt)
 	float toRoot = DistXZ(pos, s.root);
 	float gameDt = dt * timeScale;
 
-	// The two under the tree are drawn and moved only within sight of it.
-	for (int i = 0; i < kNeighborCount; ++i)
-	{
-		if (neighborNpc[i]) neighborNpc[i]->visible = toRoot < kSanctuaryRadius + 80.0f;
-	}
+	// The two under the tree are drawn and moved only within sight of it; Yeoul, still out in the city, only near Hayul.
+	if (neighborNpc[0]) neighborNpc[0]->visible = toRoot < kSanctuaryRadius + 80.0f;
+	if (neighborNpc[1])
+		neighborNpc[1]->visible = yeoulStage >= 4 ? toRoot < kSanctuaryRadius + 80.0f : DistXZ(pos, neighborNpc[1]->Position()) < 60.0f;
+	if (deathTimer < 0.0f) UpdateYeoul(dt);
 
 	// The spores drift thicker the nearer the tree, and are gone under it.
 	float field = SporeField(pos);
-	sporeVisual = Approach(sporeVisual, field < 0.0f ? 0.12f : 0.55f * field, 0.8f, dt);
+	sporeVisual = Approach(sporeVisual, field < 0.0f ? 0.12f : 0.55f * field * (weather == WEATHER_SPORES ? 1.8f : 1.0f), 0.8f, dt);
 
 	// Near it, what spores there are drift in toward the trunk and up into the branches.
 	if (toRoot < kSanctuaryRadius + 24.0f)
@@ -363,6 +733,7 @@ void Game::UpdateHome(float dt)
 
 	if (deathTimer < 0.0f)
 	{
+		UpdateCityPlaces();
 		if (!cityEntered && toRoot < (float)kCityChunks * kChunkSize)
 		{
 			cityEntered = true;
@@ -372,7 +743,10 @@ void Game::UpdateHome(float dt)
 		if (!parentsFound && DistXZ(pos, s.parents) < 7.0f && PlaceInSight(s.parents, 0.6f))
 		{
 			parentsFound = true;
-			QueueBeat(MakeBeat("하율", kParentsLines, 3));
+			StoryBeat parents = MakeBeat("하율", kParentsLines, 3);
+			parents.look = true;
+			parents.lookAt = s.parents;
+			QueueBeat(parents);
 		}
 
 		if (!rootReached && toRoot < kSanctuaryRadius)
@@ -387,16 +761,14 @@ void Game::UpdateHome(float dt)
 			AddInsight(2, "큰 나무는 포자를 들이쉰다. 그 그늘 아래는 맑다.");
 		}
 
-		// Once the tree's own words are said, the first sight of someone awake under it.
+		// Once the tree's own words are said, the first sight of the grown-up waiting under it.
 		if (rootReached && !neighborsSeen && !DialogOpen() && storyQueue.empty())
 		{
-			for (int i = 0; i < kNeighborCount; ++i)
+			NpcActor* n = neighborNpc[0];
+			if (n && DistXZ(pos, n->Position()) < 18.0f && PlaceInSight(n->Position(), 1.6f))
 			{
-				NpcActor* n = neighborNpc[i];
-				if (n == nullptr || DistXZ(pos, n->Position()) > 18.0f || !PlaceInSight(n->Position(), 1.6f)) continue;
 				neighborsSeen = true;
 				Narrate("하율", kNeighborSeenLines, 1);
-				break;
 			}
 		}
 	}
@@ -430,6 +802,8 @@ void Game::UpdateHome(float dt)
 		if (!IsNight(timeOfDay)) timeOfDay = 0.86f;
 		QueueBeat(MakeBeat("하율", kSettleLines, 2));
 		StoryBeat night = MakeBeat("하율", kNightLines, LineCount(kNightLines));
+		// Dohyeon, if his page lies by his wife now, stays a moment longer facing the city.
+		if (wifeStage >= 3) night.lines.insert(night.lines.end() - 1, kWifeEnding);
 		night.follows = true;
 		storyQueue.push_back(night);
 		settleCardTimer = -2.0f;
@@ -467,8 +841,10 @@ float Game::SporeField(const Vec3& pos) const
 	float d = DistXZ(pos, s.root);
 	if (d < kSanctuaryRadius) return -1.0f;
 	float city = (float)kCityChunks * kChunkSize;
-	if (d >= city) return 1.0f;
-	return 1.0f + 0.9f * (1.0f - (d - kSanctuaryRadius) / (city - kSanctuaryRadius));
+	float field = d >= city ? 1.0f : 1.0f + 0.9f * (1.0f - (d - kSanctuaryRadius) / (city - kSanctuaryRadius));
+	// Round the water tower the air is heavier still, unless rain is washing it down.
+	if (DistXZ(pos, s.place[PLACE_WATER_TOWER]) < 12.0f && rainLevel < 0.5f) field *= 1.6f;
+	return field;
 }
 
 bool Game::InSanctuary(const Vec3& pos) const
@@ -525,6 +901,14 @@ bool Game::FindLateSpot()
 		return true;
 	}
 
+	// Dohyeon's page, by his wife and her yellow umbrella.
+	if (wifeStage == 1 && DistXZ(pos, s.wife) < kLateReach + 0.4f)
+	{
+		lateSpot = kLateWife;
+		prompt = "[E]  도현 아저씨의 수첩 한 장을 곁에 두기";
+		return true;
+	}
+
 	if (!rootReached) return false;
 
 	for (int i = 0; i < kNeighborCount; ++i)
@@ -548,21 +932,22 @@ bool Game::FindLateSpot()
 		{
 		case HOME_SHELTER:
 			if (built) sprintf_s(buf, sizeof(buf), IsNight(timeOfDay) ? "[E]  쉼터에서 아침까지 자기" : "[E]  쉼터에서 쉬기");
-			else sprintf_s(buf, sizeof(buf), "[E]  무너진 쉼터 고치기  (자재 %d/%d)", scrap, kHomeScrap[spot]);
+			else sprintf_s(buf, sizeof(buf), "[E]  무너진 쉼터 고치기  (%s %d/1 · 자재 %d/%d)", kKeyName[spot], inventory[kHomeKey[spot]] > 0 ? 1 : 0, scrap, kHomeScrap[spot]);
 			break;
 		case HOME_WELL:
 			if (built) sprintf_s(buf, sizeof(buf), "[E]  우물물 마시고 물병 채우기  (장독에 고인 물 %d)", store[ITEM_CLEAN_WATER]);
-			else sprintf_s(buf, sizeof(buf), "[E]  메워진 우물 다시 파기  (자재 %d/%d)", scrap, kHomeScrap[spot]);
+			else sprintf_s(buf, sizeof(buf), "[E]  메워진 우물 다시 파기  (%s %d/1 · 자재 %d/%d)", kKeyName[spot], inventory[kHomeKey[spot]] > 0 ? 1 : 0, scrap, kHomeScrap[spot]);
 			break;
 		case HOME_GARDEN:
 			if (built && gardenReady > 0) sprintf_s(buf, sizeof(buf), "[E]  무 거두기  (%d)", gardenReady);
 			else if (built) sprintf_s(buf, sizeof(buf), "텃밭: 무가 자라는 중");
-			else sprintf_s(buf, sizeof(buf), "[E]  풀에 묻힌 밭 일구기  (씨앗 %d/%d · 자재 %d/%d)", seeds, kHomeSeeds[spot], scrap, kHomeScrap[spot]);
+			else sprintf_s(buf, sizeof(buf), "[E]  풀에 묻힌 밭 일구기  (%s %d/1 · 씨앗 %d/%d · 자재 %d/%d)", kKeyName[spot],
+						   inventory[kHomeKey[spot]] > 0 ? 1 : 0, seeds, kHomeSeeds[spot], scrap, kHomeScrap[spot]);
 			break;
 		case HOME_LANTERN:
 			// Once lit it is a lantern like any other: it roasts and it warms.
 			if (built) continue;
-			sprintf_s(buf, sizeof(buf), "[E]  쓰러진 석등 세우기  (자재 %d/%d)", scrap, kHomeScrap[spot]);
+			sprintf_s(buf, sizeof(buf), "[E]  쓰러진 석등 세우기  (%s %d/1 · 자재 %d/%d)", kKeyName[spot], inventory[kHomeKey[spot]] > 0 ? 1 : 0, scrap, kHomeScrap[spot]);
 			break;
 		default:
 			sprintf_s(buf, sizeof(buf), "[E]  장독에 짐 풀기  (음식 %d · 물 %d · 약초 %d · 자재 %d · 씨앗 %d)",
@@ -581,6 +966,7 @@ void Game::UseLateSpot()
 	if (lateSpot == kLateWall) ReadTownWall();
 	else if (lateSpot == kLatePylon) ClimbPylon();
 	else if (lateSpot >= kLateNeighbor && lateSpot < kLateNeighbor + kNeighborCount) TalkToNeighbor(lateSpot - kLateNeighbor);
+	else if (lateSpot == kLateWife) LeaveNotebookPage();
 	else if (lateSpot >= 0 && lateSpot < HOME_SPOT_COUNT) UseHomeSpot(lateSpot);
 }
 
@@ -676,6 +1062,12 @@ void Game::UseHomeSpot(int spot)
 		}
 		store[ITEM_VEGETABLE] += gardenReady;
 		audio.Play(SND_FORAGE);
+		// The first radishes from her own bed bring back what grandmother asked every day.
+		if (!riceRecalled)
+		{
+			riceRecalled = true;
+			RecallAt(2);
+		}
 
 		char buf[128];
 		sprintf_s(buf, sizeof(buf), "무 %d개를 거둬 장독에 넣었다.", gardenReady);
@@ -690,17 +1082,24 @@ void Game::BuildHomePart(int spot)
 {
 	int scrap = kHomeScrap[spot];
 	int seeds = kHomeSeeds[spot];
+	char buf[192];
+	if (inventory[kHomeKey[spot]] <= 0)
+	{
+		sprintf_s(buf, sizeof(buf), "%s %s 있어야 한다. (%s)", kBuildNeeds[spot], kKeySubject[spot], kPlaceGoal[spot]);
+		ShowMessage(buf, 3.5f);
+		return;
+	}
 	if (HaveForHome(ITEM_SCRAP) < scrap || HaveForHome(ITEM_SEED) < seeds)
 	{
-		char buf[192];
 		if (seeds > 0)
-			sprintf_s(buf, sizeof(buf), "%s 자재 %d개와 씨앗 %d봉투가 든다. 잠든 도시에서 구해 오자.", kBuildNeeds[spot], scrap, seeds);
+			sprintf_s(buf, sizeof(buf), "%s 자재 %d개와 씨앗 %d봉투도 든다. 잠든 도시에서 구해 오자.", kBuildNeeds[spot], scrap, seeds);
 		else
-			sprintf_s(buf, sizeof(buf), "%s 자재 %d개가 든다. 잠든 도시에서 구해 오자.", kBuildNeeds[spot], scrap);
+			sprintf_s(buf, sizeof(buf), "%s 자재 %d개도 든다. 잠든 도시에서 구해 오자.", kBuildNeeds[spot], scrap);
 		ShowMessage(buf, 3.5f);
 		return;
 	}
 
+	--inventory[kHomeKey[spot]];
 	SpendForHome(ITEM_SCRAP, scrap);
 	SpendForHome(ITEM_SEED, seeds);
 	homeBuilt[spot] = true;
@@ -805,14 +1204,40 @@ void Game::SkipToNextSite()
 	if (townReached && DistXZ(pos, wallSpot) < 4.0f) townWallRead = true;
 	if (DistXZ(pos, ridgeSpot) < 4.0f) ridgeClimbed = true;
 	if (DistXZ(pos, parentsSpot) < 4.0f) parentsFound = true;
+	const Vec3 yeoulSpot = YeoulEdgeSpot() + s.toTown * 8.0f;
+	if (yeoulStage == 0 && DistXZ(pos, yeoulSpot) < 4.0f) yeoulStage = 1;
 
 	// The tree is reached inside its clear air, in front of the home, where the long sleep will end from then on.
-	const Vec3 spots[5] = { TownGatePos() + Vec3(0.0f, 0.0f, 4.0f), wallSpot, ridgeSpot, parentsSpot, HomeSpotFront(HOME_SHELTER) + kFront * 0.8f };
-	const char* names[5] = { "은행나무 읍내 입구로", "학교 담벼락으로", "송전탑 능선으로", "부모님 자리로", "큰 나무 밑, 부모님이 짓다 만 집 앞으로" };
-	int next = !townReached ? 0 : !townWallRead ? 1 : !ridgeClimbed ? 2 : !parentsFound ? 3 : !rootReached ? 4 : 5;
-	if (next >= 5)
+	const Vec3 spots[6] = { TownGatePos() + Vec3(0.0f, 0.0f, 4.0f), wallSpot, ridgeSpot, yeoulSpot, parentsSpot, HomeSpotFront(HOME_SHELTER) + kFront * 0.8f };
+	const char* names[6] = { "은행나무 읍내 입구로", "학교 담벼락으로", "송전탑 능선으로", "잠든 도시 가장자리, 여울에게로", "부모님 자리로", "큰 나무 밑, 부모님이 짓다 만 집 앞으로" };
+	int next = !townReached ? 0 : !townWallRead ? 1 : !ridgeClimbed ? 2 : (yeoulStage == 0 && !parentsFound) ? 3 : !parentsFound ? 4 : !rootReached ? 5 : 6;
+	if (next >= 6)
 	{
-		ShowMessage("(시연용) 더 건너뛸 이야기 장소가 없다.", 2.0f);
+		// Past the tree: the city's four places in turn and back home, then Dohyeon's wife too once he has asked.
+		const char* placeNames[PLACE_COUNT + 2] = { "철물점으로", "급수탑으로", "여울의 꽃밭으로", "옛 절터로", "큰 나무 밑 집 앞으로", "도현 아저씨의 아내에게로" };
+		int count = wifeStage >= 1 ? PLACE_COUNT + 2 : PLACE_COUNT + 1;
+		int i = f5Place % count;
+		f5Place = i + 1;
+		Vec3 at = i < PLACE_COUNT ? s.place[i] + Vec3(0.0f, 0.0f, 7.5f) : (i == PLACE_COUNT ? spots[5] : s.wife + Vec3(1.2f, 0.0f, 1.6f));
+		if (i == PLACE_HARDWARE) at = s.place[i] + Vec3(-0.7f, 0.0f, 4.6f);   // past the husks waiting at its door
+		// Home, the demo tops up what building takes, as F2 packs the bag the village would have given.
+		if (i == PLACE_COUNT)
+		{
+			int scrap = 0, seeds = 0;
+			for (int k = 0; k < kHomeProjects; ++k)
+			{
+				if (homeBuilt[k]) continue;
+				scrap += kHomeScrap[k];
+				seeds += kHomeSeeds[k];
+			}
+			if (HaveForHome(ITEM_SCRAP) < scrap) inventory[ITEM_SCRAP] += scrap - HaveForHome(ITEM_SCRAP);
+			if (HaveForHome(ITEM_SEED) < seeds) inventory[ITEM_SEED] += seeds - HaveForHome(ITEM_SEED);
+		}
+		player->SetPosition(at);
+		camera->SetPosition(at);
+		char line[160];
+		sprintf_s(line, sizeof(line), "(시연용) %s 건너뛰었다. F5 로 다음 장소.", placeNames[i]);
+		ShowMessage(line, 3.0f);
 		return;
 	}
 

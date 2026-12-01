@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "ChunkMap.h"
 
+#include <algorithm>
 #include <cstdlib>
 
 #include "Mesh.h"
@@ -894,12 +895,128 @@ namespace
 
 		ChunkMap::ChunkCoords(s.root + s.toTown * (3.0f * kChunkSize), s.parentsX, s.parentsZ);
 		s.parents = ChunkMap::ChunkCenter(s.parentsX, s.parentsZ);
+
+		// The city's four places round the tree, two on each flank, and Dohyeon's wife beyond it, away from the town;
+		// drawn after everything above, so the far places of older worlds keep where they were. None shares a chunk.
+		const float kPlaceTurn[PLACE_COUNT] = { 1.05f, -1.05f, 2.27f, -2.27f };
+		float base = atan2f(s.toTown.x, s.toTown.z);
+		std::vector<uint64_t> taken = { ChunkMap::Key(s.parentsX, s.parentsZ), ChunkMap::Key(s.rootX, s.rootZ) };
+		for (int i = 0; i <= PLACE_COUNT; ++i)
+		{
+			bool wife = i == PLACE_COUNT;
+			float a = wife ? base + kPi + rng.Range(-0.4f, 0.4f) : base + kPlaceTurn[i] + rng.Range(-0.25f, 0.25f);
+			float r = wife ? rng.Range(4.0f, 6.0f) : rng.Range(3.5f, 5.5f);
+			int x = 0, z = 0;
+			for (int tries = 0; tries < 6; ++tries)
+			{
+				ChunkMap::ChunkCoords(s.root + Vec3(sinf(a), 0.0f, cosf(a)) * (r * kChunkSize), x, z);
+				if (std::find(taken.begin(), taken.end(), ChunkMap::Key(x, z)) == taken.end()) break;
+				r += 1.0f;
+			}
+			taken.push_back(ChunkMap::Key(x, z));
+			if (wife)
+			{
+				s.wifeX = x;
+				s.wifeZ = z;
+				s.wife = ChunkMap::ChunkCenter(x, z);
+			}
+			else
+			{
+				s.placeX[i] = x;
+				s.placeZ[i] = z;
+				s.place[i] = ChunkMap::ChunkCenter(x, z);
+			}
+		}
 		return s;
 	}
 
 	bool IsParentsChunk(const Chunk& c, const StorySites& s)
 	{
 		return c.cx == s.parentsX && c.cz == s.parentsZ;
+	}
+
+	// The city's places and the wife's chunk: laid by hand, so nothing nests or sleeps there at random.
+	int PlaceOfChunk(const Chunk& c, const StorySites& s)
+	{
+		for (int i = 0; i < PLACE_COUNT; ++i)
+		{
+			if (c.cx == s.placeX[i] && c.cz == s.placeZ[i]) return i;
+		}
+		if (c.cx == s.wifeX && c.cz == s.wifeZ) return PLACE_COUNT;
+		return -1;
+	}
+
+	void AddSleeper(Chunk& c, std::vector<Footprint>& footprints, const Vec3& pos, float yaw)
+	{
+		ChunkSleeper sleeper;
+		sleeper.pos = pos;
+		sleeper.yaw = yaw;
+		c.sleepers.push_back(sleeper);
+		AddFixedProp(c, footprints, MODEL_SLEEPER, pos, yaw, 1.0f, 0.0f);
+	}
+
+	void AddFind(Chunk& c, int type, const Vec3& pos)
+	{
+		ChunkItem item;
+		item.itemType = type;
+		item.pos = pos;
+		c.items.push_back(item);
+	}
+
+	// Each place faces the camera (+x +z): its model's front is +z, and what is to be found lies out in front.
+	void AddCityPlace(Chunk& c, std::vector<Footprint>& footprints, int place, const Vec3& at)
+	{
+		switch (place)
+		{
+		case PLACE_HARDWARE:
+		{
+			AddBoxProp(c, footprints, MODEL_HARDWARE_STORE, at, 0.0f, 1.0f, 3.6f, 2.6f);
+			AddFind(c, ITEM_TOOLBOX, at + Vec3(-0.7f, 0.0f, 3.6f));
+			// The husks of those who kept the shop stand in a row before it, as if waiting for it to open.
+			for (int i = 0; i < 4; ++i)
+			{
+				ChunkSpawn husk;
+				husk.enemyType = ENEMY_HUSK;
+				husk.level = 5;
+				husk.pos = at + Vec3(-3.0f + 2.0f * (float)i, 0.0f, 6.2f);
+				c.spawns.push_back(husk);
+			}
+			AddSleeper(c, footprints, at + Vec3(4.6f, 0.0f, 3.4f), 2.2f);
+			break;
+		}
+		case PLACE_WATER_TOWER:
+			AddFixedProp(c, footprints, MODEL_WATER_TOWER, at, 0.0f, 1.0f, 1.8f);
+			AddFind(c, ITEM_PULLEY, at + Vec3(1.0f, 0.0f, 3.0f));
+			AddSleeper(c, footprints, at + Vec3(-3.0f, 0.0f, 2.4f), 0.6f);
+			break;
+		case PLACE_GARDEN:
+			// Open in front; only the house wall behind it stops anyone.
+			AddFixedProp(c, footprints, MODEL_FLOWER_GARDEN, at, 0.0f, 1.0f, 0.0f);
+			footprints.push_back(Box(at, 0.0f, 4.3f, 3.2f));
+			{
+				ChunkProp back;
+				back.model = -1;
+				back.pos = at + Vec3(0.0f, 0.0f, -2.7f);
+				back.halfX = 4.0f;
+				back.halfZ = 0.35f;
+				c.props.push_back(back);
+			}
+			AddSleeper(c, footprints, at + Vec3(-0.5f, 0.0f, 0.1f), kPi);
+			AddSleeper(c, footprints, at + Vec3(0.5f, 0.0f, 0.1f), kPi);
+			AddFind(c, ITEM_SEED_JAR, at + Vec3(1.6f, 0.0f, -0.9f));
+			break;
+		case PLACE_TEMPLE:
+			AddBoxProp(c, footprints, MODEL_TEMPLE_RUIN, at + Vec3(0.0f, 0.0f, -0.6f), 0.0f, 1.0f, 3.5f, 2.7f);
+			AddFind(c, ITEM_EMBER, at + Vec3(1.9f, 0.0f, 3.7f));
+			AddSleeper(c, footprints, at + Vec3(-2.6f, 0.0f, 3.6f), 1.2f);
+			break;
+		default:
+			// Dohyeon's wife, her yellow umbrella tipped over beside her.
+			AddSleeper(c, footprints, at, 0.4f);
+			AddFixedProp(c, footprints, MODEL_UMBRELLA, at + Vec3(0.9f, 0.0f, 0.5f), 0.4f, 1.0f, 0.0f);
+			footprints.push_back(Circle(at, 4.0f));
+			break;
+		}
 	}
 
 	// The story's own places, laid before anything random so the rest grows round them.
@@ -981,6 +1098,9 @@ namespace
 
 			footprints.push_back(Circle(s.parents, 4.5f));
 		}
+
+		int place = PlaceOfChunk(c, s);
+		if (place >= 0) AddCityPlace(c, footprints, place, middle);
 	}
 
 	// The sleeping city round the great tree: blocks of the old city gone under trees, its streets lost under moss
@@ -991,7 +1111,7 @@ namespace
 		Vec3 middle = ChunkMap::ChunkCenter(c.cx, c.cz);
 		float toRoot = DistXZ(middle, s.root);
 		bool clearing = toRoot < kSanctuaryRadius + kChunkSize * 0.5f;
-		bool parents = IsParentsChunk(c, s);
+		bool parents = IsParentsChunk(c, s) || PlaceOfChunk(c, s) >= 0;
 		c.stage = clearing ? 2 : 3;
 		c.modernity = 0.0f;
 		c.urban = 0.0f;
@@ -1002,7 +1122,8 @@ namespace
 		{
 			float sx = q == 0 ? -1.0f : 1.0f;
 			float sz = flip ? -sx : sx;
-			if (clearing || !rng.Chance(0.85f)) continue;
+			// The city's places keep the ground in front of them open.
+			if (clearing || !rng.Chance(0.85f) || PlaceOfChunk(c, s) >= 0) continue;
 
 			float roll = rng.Unit();
 			int use = roll < 0.35f ? LOT_COLLAPSED : (roll < 0.55f ? LOT_VILLA : (roll < 0.75f ? LOT_SHOP : (roll < 0.88f ? LOT_OFFICE : LOT_STORE)));

@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<title>물안개 마을 - 상태 모니터</title>
+<title>네가 살 곳 - 상태 모니터</title>
 <style>
 	body { margin: 0; padding: 16px; background: #0d1413; color: #e4ece6; font: 14px/1.5 "Malgun Gothic", sans-serif; }
 	h1 { margin: 0 0 4px; font-size: 18px; color: #99ebcc; }
@@ -17,18 +17,28 @@
 	td.k { color: #9eada6; width: 40%; }
 	.bar { display: inline-block; width: 120px; height: 8px; background: #24332f; border-radius: 4px; vertical-align: middle; margin-right: 6px; }
 	.bar i { display: block; height: 100%; background: #6fd1a8; border-radius: 4px; }
+	.bar.warn i { background: #e8b05c; }
+	.bar.bad i { background: #ff8a7a; }
 	.wide { grid-column: 1 / -1; }
 	.none { color: #6b7a74; }
+	.ok { color: #8fe0b8; }
+	.line { color: #f0e6c8; }
 </style>
 </head>
 <body>
-<h1>물안개 마을 - 상태 모니터</h1>
+<h1>네가 살 곳 - 상태 모니터</h1>
 <div id="status">연결 중...</div>
 <div class="grid">
 	<section><h2>월드</h2><table id="world"></table></section>
 	<section><h2>성능</h2><table id="perf"></table></section>
 	<section><h2>계절 · 날씨</h2><table id="weather"></table></section>
 	<section><h2>플레이어</h2><table id="player"></table></section>
+	<section><h2>성장 · 균형</h2><table id="growth"></table></section>
+	<section><h2>배낭</h2><table id="bag"></table></section>
+	<section><h2>이야기</h2><table id="story"></table></section>
+	<section><h2>집 · 장독 (결말 조건)</h2><table id="home"></table></section>
+	<section class="wide"><h2>잠든 도시의 장소</h2><table id="places"></table></section>
+	<section class="wide"><h2>대화 · 자막</h2><table id="dialog"></table></section>
 	<section><h2>NPC</h2><table id="npc"></table></section>
 	<section class="wide"><h2>적 (<span id="enemyCount">0</span>)</h2><table id="enemies"></table></section>
 </div>
@@ -37,8 +47,14 @@ const kInterval = 250;
 
 const levelNames = { VILLAGE: "물안개 마을", ROUTE: "32번 국도" };
 const seasonNames = { SPRING: "봄", SUMMER: "여름", AUTUMN: "가을", WINTER: "겨울" };
-const weatherNames = { CLEAR: "맑음", RAIN: "비", SNOW: "눈", WIND: "강풍" };
+const weatherNames = { CLEAR: "맑음", RAIN: "비", SNOW: "눈", WIND: "강풍", SPORES: "포자 바람" };
 const enemyStateNames = { IDLE: "대기", CHASE: "추격", WINDUP: "준비", STRIKE: "공격", RECOVER: "회복", DYING: "쓰러짐" };
+const statNames = ["힘", "체력", "민첩", "감각"];
+const enemyNames = ["진드기", "허물", "멧돼지"];
+const placeNames = ["철물점 (연장 상자 → 쉼터)", "급수탑 (도르래 → 우물)", "여울의 꽃밭 (씨앗 단지 → 텃밭)", "옛 절터 (불씨, 밤에만 → 석등)"];
+const homeNames = ["쉼터", "우물", "텃밭", "석등"];
+const yeoulStages = ["도시 가장자리에서 기다림", "부모님 자리까지 앞장", "부모님 앞에서 기다림", "나무까지 앞장", "나무 밑 집"];
+const wifeStages = ["부탁 전", "부탁받음 — 아내를 찾기", "수첩을 두었음 — 도현에게", "고맙다는 말 들음 (결말에 한 줄)"];
 
 function esc(v)
 {
@@ -47,10 +63,11 @@ function esc(v)
 
 function vec(v) { return v.map(n => n.toFixed(1)).join(", "); }
 
-function bar(value, max)
+function bar(value, max, warnBelow)
 {
-	const pct = Math.max(0, Math.min(1, value / max)) * 100;
-	return `<span class="bar"><i style="width:${pct}%"></i></span>${value.toFixed(1)} / ${max.toFixed(0)}`;
+	const k = Math.max(0, Math.min(1, value / max));
+	const cls = warnBelow === undefined ? "" : (k < warnBelow * 0.5 ? " bad" : (k < warnBelow ? " warn" : ""));
+	return `<span class="bar${cls}"><i style="width:${k * 100}%"></i></span>${value.toFixed(1)} / ${max.toFixed(0)}`;
 }
 
 function rows(pairs)
@@ -59,6 +76,23 @@ function rows(pairs)
 }
 
 function yesNo(b) { return b ? "예" : "아니오"; }
+function done(b) { return b ? '<span class="ok">✔</span>' : '<span class="none">·</span>'; }
+
+// Rpg.cpp XpToNextLevel, so the XP gathered so far can be summed into one number.
+function xpNext(level) { return 15 + 9 * level + 3 * level * level; }
+function totalXp(level, xp) { let t = xp; for (let l = 1; l < level; ++l) t += xpNext(l); return t; }
+
+// XP per minute of road time, from a window of recent samples.
+const xpHistory = [];
+function xpRate(routeTime, total)
+{
+	xpHistory.push([routeTime, total]);
+	while (xpHistory.length > 2 && xpHistory[xpHistory.length - 1][0] - xpHistory[0][0] > 120) xpHistory.shift();
+	const a = xpHistory[0], b = xpHistory[xpHistory.length - 1];
+	return b[0] - a[0] > 5 ? (b[1] - a[1]) / (b[0] - a[0]) * 60 : 0;
+}
+
+function dist(p, q) { return Math.hypot(p[0] - q[0], p[2] - q[1]); }
 
 function render(s)
 {
@@ -91,6 +125,7 @@ function render(s)
 	document.getElementById("weather").innerHTML = rows([
 		["계절", `${esc(seasonNames[wx.season] || wx.season)} ${wx.seasonDay}일째`],
 		["날씨", `${esc(weatherNames[wx.weather] || wx.weather)} (다음 변화까지 ${wx.next}초)`],
+		["예보 (여울이 말하는 다음 날씨)", wx.forecast ? esc(weatherNames[wx.forecast] || wx.forecast) : '<span class="none">-</span>'],
 		["비", bar(wx.rain * 100, 100)],
 		["눈", bar(wx.snow * 100, 100)],
 		["바람", bar(wx.wind * 100, 100)],
@@ -101,11 +136,67 @@ function render(s)
 	const p = s.player;
 	document.getElementById("player").innerHTML = rows([
 		["위치", vec(p.pos)],
-		["체력", bar(p.health, p.maxHealth)],
+		["체력", bar(p.health, p.maxHealth, 0.4)],
 		["레벨", `${p.level} (경험치 ${p.xp} / ${p.xpNext})`],
-		["물", bar(p.water, 100)],
-		["음식", bar(p.food, 100)],
-		["체온", p.warmthActive ? bar(p.warmth, 100) : '<span class="none">비활성</span>']
+		["물", bar(p.water, 100, 0.25)],
+		["음식", bar(p.food, 100, 0.25)],
+		["체온", p.warmthActive ? bar(p.warmth, 100, 0.25) : '<span class="none">비활성</span>']
+	]);
+
+	const g = s.growth;
+	const rate = xpRate(g.routeTime, totalXp(p.level, p.xp));
+	document.getElementById("growth").innerHTML = rows([
+		["능력치", g.stats.map((v, i) => `${statNames[i]} ${v}`).join(" · ") + (g.unspent > 0 ? ` <span class="line">(남은 점수 ${g.unspent})</span>` : "")],
+		["공격력 · 휘두르기 간격", `${g.attack.toFixed(1)} · ${g.cooldown.toFixed(2)}초`],
+		["경험치 속도 (최근 2분)", `${rate.toFixed(0)} / 분`],
+		["누적 경험치", totalXp(p.level, p.xp)],
+		["자연 이해도 · 포자 막기", `${g.insight} · 쌓임 x${g.sporeGuard.toFixed(2)}`],
+		["유물", `${g.relics} / 8`],
+		["풀어 준 짐승", g.kills.map((v, i) => `${enemyNames[i]} ${v}`).join(" · ")],
+		["먹은 끼니 · 길 위 시간", `${g.meals} · ${(g.routeTime / 60).toFixed(1)}분`]
+	]);
+
+	const b = s.bag;
+	const food = b.berries + b.vegetable + b.canned + b.meat + b.cooked;
+	document.getElementById("bag").innerHTML = rows([
+		["칸", bar(b.used, b.capacity)],
+		["물병 · 약초", `${b.water} · ${b.herb}`],
+		["음식", `${food} (열매 ${b.berries} · 무 ${b.vegetable} · 통조림 ${b.canned} · 고기 ${b.meat} · 구운 고기 ${b.cooked})`],
+		["자재 · 씨앗", `${b.scrap} · ${b.seed}`],
+		["손전등", b.torch < 0 ? '<span class="none">없음</span>' : `${bar(b.torch, 100, 0.25)} ${b.torchOn ? "켜짐" : "꺼짐"}`]
+	]);
+
+	const st = s.story;
+	document.getElementById("story").innerHTML = rows([
+		["담벼락 · 송전탑 · 도시", `${done(st.wallRead)} ${done(st.ridgeClimbed)} ${done(st.cityEntered)}`],
+		["부모님 · 큰 나무", `${done(st.parentsFound)} ${done(st.rootReached)}`],
+		["여울", `${st.yeoulStage}: ${esc(yeoulStages[st.yeoulStage] || "?")} · 거리 ${dist(p.pos, st.yeoul).toFixed(0)}m`],
+		["도현의 아내", `${s.wife.stage}: ${esc(wifeStages[s.wife.stage] || "?")} · 거리 ${dist(p.pos, s.wife.pos).toFixed(0)}m`],
+		["큰 나무까지", `${dist(p.pos, st.root).toFixed(0)}m`],
+		["결말", st.settled ? '<span class="ok">봄 (자유)</span>' : '<span class="none">아직</span>']
+	]);
+
+	const h = s.home;
+	document.getElementById("home").innerHTML = rows([
+		["집 네 부분", h.built.map((v, i) => `${done(v)} ${homeNames[i]}`).join(" · ")],
+		["장독 음식", bar(h.food, h.foodGoal)],
+		["장독 물", bar(h.water, h.waterGoal)],
+		["장독 약초", bar(h.herb, h.herbGoal)],
+		["장독 자재 · 씨앗", `${h.scrap} · ${h.seed}`],
+		["텃밭에 난 무", h.garden]
+	]);
+
+	document.getElementById("places").innerHTML =
+		"<tr><th>장소</th><th>기억</th><th>찾은 물건</th><th>집</th><th>거리</th><th>위치</th></tr>" +
+		s.places.map((pl, i) => `<tr><td>${esc(placeNames[i])}</td><td>${done(pl.seen)}</td><td>${pl.key > 0 ? '<span class="ok">들고 있음</span>' : (h.built[i] ? "썼음" : '<span class="none">-</span>')}</td>` +
+			`<td>${done(h.built[i])}</td><td>${dist(p.pos, pl.pos).toFixed(0)}m</td><td>${pl.pos.join(", ")}</td></tr>`).join("");
+
+	const d = s.dialog;
+	document.getElementById("dialog").innerHTML = rows([
+		["대화창", d.open ? `${esc(d.speaker)} (${d.line + 1}/${d.lines})` : '<span class="none">닫힘</span>'],
+		["줄", d.open ? `<span class="line">${esc(d.text)}</span>` : '<span class="none">-</span>'],
+		["자막", d.said ? `<span class="line">${esc(d.said)}</span> (대기 ${d.narration})` : '<span class="none">-</span>'],
+		["기다리는 이야기", d.queued]
 	]);
 
 	const npc = [];
@@ -120,10 +211,10 @@ function render(s)
 	}
 	if (s.deer)
 	{
-		const d = s.deer;
-		npc.push(["사슴 위치", `${vec(d.pos)} (거리 ${d.distance.toFixed(1)})`]);
-		npc.push(["사슴 목표", vec(d.goal)]);
-		npc.push(["사슴 상태", `안내 ${yesNo(d.leading)} · 도착 ${yesNo(d.arrived)}`]);
+		const dr = s.deer;
+		npc.push(["사슴 위치", `${vec(dr.pos)} (거리 ${dr.distance.toFixed(1)})`]);
+		npc.push(["사슴 목표", vec(dr.goal)]);
+		npc.push(["사슴 상태", `안내 ${yesNo(dr.leading)} · 도착 ${yesNo(dr.arrived)}`]);
 	}
 	else
 	{

@@ -133,6 +133,19 @@ void Game::StartRoute(uint64_t seed)
 		neighborTalks[i] = 0;
 	}
 	neighborsSeen = false;
+	yeoulStage = 0;
+	yeoulTimer = 0.0f;
+	yeoulTip = 0;
+	npcStuck = 0.0f;
+	for (int i = 0; i < PLACE_COUNT; ++i) placeSeen[i] = false;
+	riceRecalled = false;
+	yeoulGardenTold = false;
+	yeoulGardenThanked = false;
+	wifeStage = 0;
+	wifeDreamSeen = false;
+	f5Place = 0;
+	beatLook = false;
+	lookPan = 0.0f;
 	BuildHome();
 	chunkActors.clear();
 	chunkStates.clear();
@@ -192,8 +205,8 @@ void Game::UpdateRoute(float dt, const bool* keys)
 	float rate = 0.0084f * (float)here->stage * Maxf(field, 0.0f) * NatureGuard(natureInsight) * (waterMeter <= 0.0f ? 1.6f : 1.0f);
 	if (player->rollTimer > 0.0f) rate = 0.0f;
 
-	// Rain washes the spores out of the air, and a gale scatters them.
-	rate *= (1.0f - 0.7f * rainLevel) * (1.0f - 0.3f * windLevel);
+	// Rain washes the spores out of the air, and a gale scatters them; a spore wind brings more of them.
+	rate *= weather == WEATHER_SPORES ? 1.6f : (1.0f - 0.7f * rainLevel) * (1.0f - 0.3f * windLevel);
 
 	// Open water clears the air, as the reservoir did at home.
 	if (reservoir->ShoreDistance(player->Position()) < reservoir->clearRange) rate = -0.075f;
@@ -353,7 +366,8 @@ void Game::UpdateGuide()
 		break;
 
 	case GUIDE_ROOT:
-		if (rootReached) SetGuide(GUIDE_HOME);
+		// The home's own words come first; its goal only once they are said.
+		if (rootReached && !DialogOpen() && storyQueue.empty()) SetGuide(GUIDE_HOME);
 		break;
 
 	case GUIDE_HOME:
@@ -419,13 +433,8 @@ void Game::GuideText(char* buf, size_t size) const
 		break;
 	}
 	case GUIDE_HOME:
-	{
-		int built = 0;
-		for (int i = 0; i < kHomeProjects; ++i) built += homeBuilt[i] ? 1 : 0;
-		sprintf_s(buf, size, "부모님이 짓다 만 집을 마저 지어라 (%d/%d)  쉼터·우물·텃밭·석등.  자재 %d · 씨앗 %d",
-				  built, kHomeProjects, HaveForHome(ITEM_SCRAP), HaveForHome(ITEM_SEED));
+		HomeGoalText(buf, size);
 		break;
-	}
 	case GUIDE_STOCK:
 		sprintf_s(buf, size, "장독을 채워라  음식 %d/%d · 물 %d/%d · 약초 %d/%d", StoredFood(), kStockFood,
 				  store[ITEM_CLEAN_WATER], kStockWater, store[ITEM_HERB], kStockHerb);
@@ -521,11 +530,21 @@ void Game::ActivateChunk(int cx, int cz)
 		f->bearing = b.bearing;
 	}
 
+	// In the sleeping city the creatures are as strong as Hayul has grown, a level either way and never below 5
+	// (2026-12-01): its places must be visited, so neither one who fought the whole road nor one who slipped past
+	// should find it a wall or a walk.
+	bool city = DistXZ(ChunkMap::ChunkCenter(cx, cz), routeMap.Sites().root) < (float)kCityChunks * kChunkSize;
 	for (size_t i = 0; i < chunk.spawns.size(); ++i)
 	{
 		if (state.respawnAt[i] > time) continue;
 		const ChunkSpawn& spawn = chunk.spawns[i];
-		EnemyActor* e = SpawnEnemy(spawn.enemyType, spawn.level, spawn.pos, cx, cz, (int)i);
+		int spawnLevel = spawn.level;
+		if (city)
+		{
+			spawnLevel = stats.level + (int)(i % 3) - 1;
+			if (spawnLevel < 5) spawnLevel = 5;
+		}
+		EnemyActor* e = SpawnEnemy(spawn.enemyType, spawnLevel, spawn.pos, cx, cz, (int)i);
 		e->swarm = spawn.swarm;
 		if (spawn.guardOf >= 0)
 		{
@@ -879,8 +898,10 @@ void Game::UpdateRouteDeer(float dt)
 
 	// The deer carry their lights to the great tree. Past the town, one that comes at night leads that way, a
 	// stretch at a time: to the ridge first, then to the tree itself.
-	bool late = guide == GUIDE_RIDGE || guide == GUIDE_ROOT;
-	Vec3 lateTarget = guide == GUIDE_RIDGE ? routeMap.Sites().ridge : routeMap.Sites().root;
+	// While the home's lantern waits for the temple's ember, they lead there instead (ContentDesign.md 6.7).
+	bool temple = guide == GUIDE_HOME && !homeBuilt[HOME_LANTERN] && inventory[ITEM_EMBER] == 0;
+	bool late = guide == GUIDE_RIDGE || guide == GUIDE_ROOT || temple;
+	Vec3 lateTarget = guide == GUIDE_RIDGE ? routeMap.Sites().ridge : (temple ? routeMap.Sites().place[PLACE_TEMPLE] : routeMap.Sites().root);
 
 	if (!deer)
 	{
@@ -908,7 +929,8 @@ void Game::UpdateRouteDeer(float dt)
 		else
 		{
 			deer->goal = deer->Position() + dir * Minf(36.0f, Maxf(len - 12.0f, 0.5f));
-			ShowMessage("등불 사슴이 나타나 앞장선다. 사슴들은 모두 같은 쪽, 큰 나무 쪽으로 걷는다.", 6.0f);
+			ShowMessage(temple ? "등불 사슴이 나타나 앞장선다. 오늘 밤은 나무가 아니라 옛 절 쪽으로." :
+								 "등불 사슴이 나타나 앞장선다. 사슴들은 모두 같은 쪽, 큰 나무 쪽으로 걷는다.", 6.0f);
 		}
 		return;
 	}

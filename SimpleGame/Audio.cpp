@@ -21,9 +21,9 @@ namespace
 	const SoundFile kSounds[SND_COUNT] =
 	{
 		{ "step_soft",    0.30f, false },
-		{ "step_hard",    0.30f, false },
+		{ "step_hard",    0.41f, false },
 		{ "step_snow",    0.32f, false },
-		{ "step_wet",     0.30f, false },
+		{ "step_wet",     0.44f, false },
 		{ "roll",         0.55f, false },
 		{ "swing",        0.50f, false },
 		{ "swing_hand",   0.40f, false },
@@ -35,13 +35,13 @@ namespace
 		{ "wake",         0.70f, false },
 		{ "eat",          0.60f, false },
 		{ "drink",        0.60f, false },
-		{ "herb",         0.60f, false },
+		{ "herb",         0.85f, false },
 		{ "pickup",       0.55f, false },
 		{ "relic",        0.75f, false },
-		{ "torch",        0.55f, false },
+		{ "torch",        0.83f, false },
 		{ "level_up",     0.85f, false },
 		{ "cold",         0.45f, false },
-		{ "mite_idle",    0.40f, false },
+		{ "mite_idle",    0.67f, false },
 		{ "mite_alert",   0.60f, false },
 		{ "mite_attack",  0.65f, false },
 		{ "mite_hurt",    0.55f, false },
@@ -60,9 +60,9 @@ namespace
 		{ "pencil",       0.50f, true },
 		{ "place",        0.55f, true },
 		{ "dream",        0.60f, true },
-		{ "roast",        0.60f, false },
+		{ "roast",        1.00f, false },
 		{ "build",        0.75f, false },
-		{ "jar",          0.60f, false },
+		{ "jar",          0.83f, false },
 		{ "climb",        0.65f, false },
 		{ "ui_open",      0.45f, true },
 		{ "ui_close",     0.40f, true },
@@ -76,7 +76,7 @@ namespace
 	const char* kMusicNames[MUS_COUNT] =
 	{
 		"bgm_village_day", "bgm_village_night", "bgm_grief", "bgm_road_day", "bgm_road_night", "bgm_town",
-		"bgm_ridge", "bgm_city", "bgm_home", "bgm_ending", "bgm_memory", "bgm_combat", "bgm_title",
+		"bgm_ridge", "bgm_city", "bgm_home", "bgm_ending", "bgm_memory", "bgm_combat", "bgm_title", "bgm_opening",
 	};
 
 	struct LoopFile
@@ -109,6 +109,7 @@ namespace
 	const float kMusicFadeIn = 2.5f;
 	const float kMusicFadeOut = 2.0f;
 	const float kLoopFade = 1.5f;
+	const FMOD_MODE kPlaced = FMOD_3D | FMOD_3D_LINEARSQUAREROLLOFF;
 
 	const std::chrono::milliseconds kTick(10);
 	const float kMaxStep = 0.1f;        // a thread held up for long must not snap every fade at once
@@ -164,7 +165,8 @@ Audio::Audio()
 		lowpass->setBypass(true);
 	}
 
-	LoadAll();
+	// Only the opening cue now, so it is there the moment the film starts; the rest comes in on the sound thread.
+	LoadMusic(MUS_OPENING);
 
 	running = true;
 	worker = std::thread(&Audio::Run, this);
@@ -184,45 +186,70 @@ Audio::~Audio()
 	if (engine) engine->release();
 }
 
-void Audio::LoadAll()
+void Audio::LoadMusic(int i)
 {
-	const FMOD_MODE placed = FMOD_3D | FMOD_3D_LINEARSQUAREROLLOFF;
-	int soundFiles = 0, musicFiles = 0, loopFiles = 0;
 	std::string path;
+	if (!FindDataFile(std::string("Assets/Audio/") + kMusicNames[i] + ".ogg", path)) return;
+	FMOD_MODE loop = i == MUS_OPENING ? FMOD_LOOP_OFF : FMOD_LOOP_NORMAL;
+	if (engine->createStream(path.c_str(), FMOD_2D | loop, nullptr, &musicSounds[i]) != FMOD_OK) musicSounds[i] = nullptr;
+}
 
-	for (int i = 0; i < SND_COUNT; ++i)
+void Audio::LoadLoop(int i)
+{
+	std::string path;
+	if (!FindDataFile(std::string("Assets/Audio/") + kLoops[i].name + ".ogg", path)) return;
+	FMOD_MODE mode = (kLoops[i].placed ? kPlaced : FMOD_2D) | FMOD_LOOP_NORMAL | FMOD_CREATECOMPRESSEDSAMPLE;
+	if (engine->createSound(path.c_str(), mode, nullptr, &loopSounds[i]) != FMOD_OK)
 	{
-		std::string base = std::string("Assets/Audio/") + kSounds[i].name;
-		for (int v = 0; v <= kMaxVariants && variants[i] < kMaxVariants; ++v)
-		{
-			std::string name = v == 0 ? base + ".ogg" : base + "_" + std::to_string(v) + ".ogg";
-			FMOD::Sound* snd = nullptr;
-			if (!FindDataFile(name, path) || engine->createSound(path.c_str(), placed | FMOD_LOOP_OFF, nullptr, &snd) != FMOD_OK) continue;
-			snd->set3DMinMaxDistance(kNear, kFar);
-			sounds[i][variants[i]++] = snd;
-			++soundFiles;
-		}
+		loopSounds[i] = nullptr;
+		return;
+	}
+	if (kLoops[i].placed) loopSounds[i]->set3DMinMaxDistance(kLoops[i].nearDist, kLoops[i].farDist);
+}
+
+void Audio::LoadSound(int i)
+{
+	std::string path;
+	std::string base = std::string("Assets/Audio/") + kSounds[i].name;
+	for (int v = 0; v <= kMaxVariants && variants[i] < kMaxVariants; ++v)
+	{
+		std::string name = v == 0 ? base + ".ogg" : base + "_" + std::to_string(v) + ".ogg";
+		FMOD::Sound* snd = nullptr;
+		if (!FindDataFile(name, path) || engine->createSound(path.c_str(), kPlaced | FMOD_LOOP_OFF, nullptr, &snd) != FMOD_OK) continue;
+		snd->set3DMinMaxDistance(kNear, kFar);
+		sounds[i][variants[i]++] = snd;
+	}
+}
+
+bool Audio::LoadNext()
+{
+	// Music first (the title's follows the film), then the beds, then the one-shots: a file or a set a pass.
+	int step = loadStep++;
+	if (step < MUS_COUNT)
+	{
+		if (step != MUS_OPENING) LoadMusic(step);
+		return true;
+	}
+	step -= MUS_COUNT;
+	if (step < LOOP_COUNT)
+	{
+		LoadLoop(step);
+		return true;
+	}
+	step -= LOOP_COUNT;
+	if (step < SND_COUNT)
+	{
+		LoadSound(step);
+		return true;
 	}
 
-	for (int i = 0; i < MUS_COUNT; ++i)
-	{
-		std::string name = std::string("Assets/Audio/") + kMusicNames[i] + ".ogg";
-		if (!FindDataFile(name, path)) continue;
-		if (engine->createStream(path.c_str(), FMOD_2D | FMOD_LOOP_NORMAL, nullptr, &musicSounds[i]) == FMOD_OK) ++musicFiles;
-	}
-
-	for (int i = 0; i < LOOP_COUNT; ++i)
-	{
-		std::string name = std::string("Assets/Audio/") + kLoops[i].name + ".ogg";
-		if (!FindDataFile(name, path)) continue;
-		FMOD_MODE mode = (kLoops[i].placed ? placed : FMOD_2D) | FMOD_LOOP_NORMAL | FMOD_CREATECOMPRESSEDSAMPLE;
-		if (engine->createSound(path.c_str(), mode, nullptr, &loopSounds[i]) != FMOD_OK) continue;
-		if (kLoops[i].placed) loopSounds[i]->set3DMinMaxDistance(kLoops[i].nearDist, kLoops[i].farDist);
-		++loopFiles;
-	}
-
+	int soundFiles = 0, musicFiles = 0, loopFiles = 0;
+	for (int i = 0; i < SND_COUNT; ++i) soundFiles += variants[i];
+	for (int i = 0; i < MUS_COUNT; ++i) musicFiles += musicSounds[i] ? 1 : 0;
+	for (int i = 0; i < LOOP_COUNT; ++i) loopFiles += loopSounds[i] ? 1 : 0;
 	printf("Audio: %d sound files, %d of %d music, %d of %d loops from Assets/Audio\n",
 		   soundFiles, musicFiles, (int)MUS_COUNT, loopFiles, (int)LOOP_COUNT);
+	return false;
 }
 
 FMOD::Channel* Audio::Start(int id, float volume, float pitch)
@@ -327,12 +354,14 @@ void Audio::Run()
 	std::vector<Shot> shots;
 	Request want;
 	Clock::time_point last = Clock::now();
+	bool loading = true;
 
 	std::unique_lock<std::mutex> hold(lock);
 	while (running)
 	{
 		// A pass every tick for the fades, and at once when a sound is asked for, so a blow is not heard late.
-		wake.wait_until(hold, last + kTick, [this]() { return !running || !posted.empty(); });
+		// While files are still coming in, the passes do not wait: one is loaded after each.
+		wake.wait_until(hold, loading ? last : last + kTick, [this]() { return !running || !posted.empty(); });
 		if (!running) break;
 		shots.swap(posted);
 		want = asked;
@@ -343,6 +372,7 @@ void Audio::Run()
 		last = now;
 		Mix(dt, want, shots);
 		shots.clear();
+		if (loading) loading = LoadNext();
 
 		hold.lock();
 	}
@@ -386,14 +416,20 @@ void Audio::Mix(float dt, const Request& want, const std::vector<Shot>& shots)
 	// Every track keeps its own place: one faded out and asked for again comes back where it was.
 	for (int i = 0; i < MUS_COUNT; ++i)
 	{
-		musicLevels[i] = EaseLevel(musicLevels[i], i == want.music ? 1.0f : 0.0f, kMusicFadeIn, kMusicFadeOut, dt);
-		if (musicLevels[i] > 0.0f && !Alive(musicChannels[i]) && musicSounds[i])
+		// The opening cue is in time with the film: it comes in at full at once, and once over it is not begun again.
+		bool once = i == MUS_OPENING;
+		if (once && i == want.music)
+			musicLevels[i] = 1.0f;
+		else
+			musicLevels[i] = EaseLevel(musicLevels[i], i == want.music ? 1.0f : 0.0f, kMusicFadeIn, kMusicFadeOut, dt);
+		if (musicLevels[i] > 0.0f && !Alive(musicChannels[i]) && musicSounds[i] && !(once && openingPlayed))
 		{
 			musicChannels[i] = nullptr;
 			if (engine->playSound(musicSounds[i], musicGroup, true, &musicChannels[i]) == FMOD_OK && musicChannels[i])
 			{
-				musicChannels[i]->setVolume(0.0f);
+				musicChannels[i]->setVolume(once ? 1.0f : 0.0f);
 				musicChannels[i]->setPaused(false);
+				if (once) openingPlayed = true;
 			}
 		}
 		if (!musicChannels[i]) continue;

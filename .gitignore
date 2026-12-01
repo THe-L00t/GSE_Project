@@ -29,3 +29,8 @@ Art/previews/
 Art/Audio/raw/
 __pycache__/
 *.blend1
+Art/cinema/frames/
+Art/cinema/opening.blend
+Art/cinema/opening.blend1
+Art/cinema/film/
+Art/cinema/opening.mp4

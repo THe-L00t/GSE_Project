@@ -21,6 +21,7 @@ namespace
 		"office_4f", "villa_3f", "shop_2f", "store_1f", "collapsed_building",
 		"empty_house", "house_site", "block_wall", "guardrail", "streetlamp", "traffic_light", "road_sign",
 		"water", "reeds", "pylon", "great_tree", "dohyeon", "yeoul", "school_wall",
+		"hardware_store", "water_tower", "flower_garden", "temple_ruin", "toolbox", "pulley", "seed_jar", "ember", "umbrella",
 	};
 
 	const Vec3 kMoss(0.24f, 0.38f, 0.24f);
@@ -145,6 +146,10 @@ OccluderSize ModelOccluder(int id)
 	case MODEL_PYLON:    return { 6.6f, 13.0f };   // its fallen line runs out along the ground
 	case MODEL_GREAT_TREE: return { 10.0f, 17.5f };
 	case MODEL_SCHOOL_WALL: return { 3.2f, 1.8f };
+	case MODEL_HARDWARE_STORE: return { 4.3f, 3.9f };
+	case MODEL_WATER_TOWER: return { 2.6f, 10.6f };
+	case MODEL_FLOWER_GARDEN: return { 4.5f, 6.5f };
+	case MODEL_TEMPLE_RUIN: return { 3.8f, 7.0f };
 	default:             return { 0.0f, 0.0f };
 	}
 }
@@ -985,6 +990,45 @@ ModelRecipe BuildRecipe(int id)
 		r.Add(SHAPE_BOX, Vec3(2.6f, 0.54f, 0.0f), Vec3(0.8f, 0.80f, 0.20f), Vec3(0.50f, 0.50f, 0.47f));
 		r.Add(SHAPE_BOX, Vec3(-0.9f, 0.75f, 0.105f), Vec3(2.4f, 0.80f, 0.01f), Vec3(0.80f, 0.80f, 0.76f));
 		r.Add(SHAPE_ELLIPSOID, Vec3(-2.5f, 1.78f, 0.0f), Vec3(0.7f, 0.10f, 0.24f), moss);
+		break;
+
+	// Stand-ins for the Blender models of the city's places and their finds (2026-11-30).
+	case MODEL_HARDWARE_STORE:
+		r.Add(SHAPE_BOX, Vec3(0.0f, 1.9f, 0.0f), Vec3(7.0f, 3.4f, 5.0f), Vec3(0.60f, 0.58f, 0.53f));
+		r.Add(SHAPE_BOX, Vec3(-0.5f, 3.3f, 2.6f), Vec3(5.2f, 0.7f, 0.15f), Vec3(0.20f, 0.36f, 0.55f));
+		r.Add(SHAPE_BOX, Vec3(-0.7f, 1.5f, 2.55f), Vec3(4.6f, 2.5f, 0.1f), Vec3(0.07f, 0.07f, 0.06f));
+		break;
+	case MODEL_WATER_TOWER:
+		r.Add(SHAPE_CYLINDER, Vec3(0.0f, 3.8f, 0.0f), Vec3(3.0f, 7.2f, 3.0f), stone);
+		r.Add(SHAPE_CYLINDER, Vec3(0.0f, 8.6f, 0.0f), Vec3(5.0f, 2.6f, 5.0f), Vec3(0.55f, 0.54f, 0.50f));
+		r.Add(SHAPE_CONE, Vec3(0.0f, 10.3f, 0.0f), Vec3(5.4f, 0.9f, 5.4f), stone);
+		break;
+	case MODEL_FLOWER_GARDEN:
+		r.Add(SHAPE_BOX, Vec3(0.0f, 3.1f, -2.7f), Vec3(8.0f, 6.2f, 0.6f), Vec3(0.66f, 0.62f, 0.56f));
+		r.Add(SHAPE_BOX, Vec3(0.0f, 0.2f, -1.85f), Vec3(5.4f, 0.4f, 0.8f), Vec3(0.86f, 0.68f, 0.22f), ANIM_SWAY);
+		r.Add(SHAPE_BOX, Vec3(-2.55f, 0.2f, 0.2f), Vec3(0.8f, 0.4f, 3.0f), Vec3(0.88f, 0.84f, 0.66f), ANIM_SWAY);
+		r.Add(SHAPE_BOX, Vec3(2.55f, 0.2f, 0.2f), Vec3(0.8f, 0.4f, 3.0f), Vec3(0.80f, 0.52f, 0.55f), ANIM_SWAY);
+		break;
+	case MODEL_TEMPLE_RUIN:
+		r.Add(SHAPE_BOX, Vec3(0.0f, 0.35f, -0.6f), Vec3(7.0f, 0.7f, 5.4f), stone);
+		r.Add(SHAPE_CYLINDER, Vec3(-2.2f, 2.2f, 0.6f), Vec3(0.4f, 3.0f, 0.4f), Vec3(0.50f, 0.22f, 0.16f));
+		r.Add(SHAPE_BOX, Vec3(1.9f, 0.9f, 3.0f), Vec3(0.5f, 1.8f, 0.5f), stone);
+		break;
+	case MODEL_TOOLBOX:
+		r.Add(SHAPE_BOX, Vec3(0.0f, 0.25f, 0.0f), Vec3(0.46f, 0.24f, 0.22f), Vec3(0.62f, 0.20f, 0.16f), pickup);
+		break;
+	case MODEL_PULLEY:
+		r.Add(SHAPE_CYLINDER, Vec3(0.0f, 0.34f, 0.0f), Vec3(0.34f, 0.08f, 0.34f), Vec3(0.40f, 0.30f, 0.20f), pickup).Rotated(Vec3(halfPi, 0.0f, 0.0f));
+		break;
+	case MODEL_SEED_JAR:
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 0.3f, 0.0f), Vec3(0.32f, 0.4f, 0.32f), Vec3(0.30f, 0.18f, 0.11f), pickup);
+		break;
+	case MODEL_EMBER:
+		r.Add(SHAPE_CYLINDER, Vec3(0.0f, 0.25f, 0.0f), Vec3(0.36f, 0.12f, 0.36f), dark, pickup);
+		r.Add(SHAPE_ELLIPSOID, Vec3(0.0f, 0.33f, 0.0f), Vec3(0.14f, 0.08f, 0.14f), Vec3(0.98f, 0.70f, 0.38f), pickup | ANIM_PULSE);
+		break;
+	case MODEL_UMBRELLA:
+		r.Add(SHAPE_CONE, Vec3(0.0f, 0.4f, 0.0f), Vec3(1.1f, 0.35f, 1.1f), Vec3(0.86f, 0.70f, 0.22f)).Rotated(Vec3(1.2f, 0.0f, 0.3f));
 		break;
 
 	default:

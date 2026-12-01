@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Audio.h"
+#include "Cinema.h"
 #include "Math3D.h"
 #include "Random.h"
 #include "Renderer.h"
@@ -106,6 +107,8 @@ struct StoryBeat
 	int  relic = -1;        // the find shown in the middle of the screen while it is told
 	int  memo = -1;         // the note on her map it reads; the map is held up beside it
 	bool follows = false;   // opens as soon as the dialog before it closes, without waiting for quiet
+	bool look = false;      // the view turns to lookAt while it is told, as it does for a note's place
+	Vec3 lookAt;
 };
 
 // A line said over play, without stopping it.
@@ -130,6 +133,7 @@ enum Weather
 	WEATHER_RAIN,
 	WEATHER_SNOW,
 	WEATHER_WIND,     // a gale; in autumn it carries the leaves
+	WEATHER_SPORES,   // a spore wind, past Ginkgo Town (ContentDesign.md 6.7): the air thick with them
 	WEATHER_COUNT
 };
 
@@ -288,6 +292,7 @@ public:
 	// GameUi.cpp: 0 left, 1 right. A click lands on what was drawn last frame.
 	void OnMouseDown(int button);
 	void OnMouseMove(float x, float y);
+	bool ScreenToGround(float sx, float sy, Vec3& at) const;   // the ground (y = 0) under a window pixel
 
 	// Positive steps pull the view in toward the player, negative ones back out.
 	void ZoomBy(float steps);
@@ -419,14 +424,26 @@ private:
 	bool HomeComplete() const;
 	void PlaceHomeSafePoint();                 // the long sleep ends at home once the tree is reached
 	void QueueBeat(StoryBeat beat);            // opens now, or as soon as the dialog on screen closes
-	void PlaceNeighbors();                     // Dohyeon and Yeoul, who came to the tree before Hayul
+	void PlaceNeighbors();                     // Dohyeon under the tree; Yeoul where her part of the story has her
+	void PlaceYeoul();
+	void UpdateYeoul(float dt);                // met at the city's edge, she leads Hayul to the parents and the tree
+	bool WalkNpc(NpcActor& n, const Vec3& to, float dt);   // a step toward `to`, waiting for Hayul; true once there
+	Vec3 YeoulEdgeSpot() const;
+	Vec3 YeoulHomeSpot() const;
+	// The city's four places (ContentDesign.md 6.7)
+	void UpdateCityPlaces();                   // the memory each place holds, on first sight of it
+	void TellKeyFind(int itemType);            // what Hayul makes of what a place gave
+	int  NextHomeNeed() const;                 // the part of the home whose find is nearest still to fetch; -1 if none
+	void HomeGoalText(char* buf, size_t size) const;
+	void WifeFound();                          // the dream beside Dohyeon's wife has been seen
+	void LeaveNotebookPage();
 	void TalkToNeighbor(int who);
 	static const char* NeighborName(int who);
 
 	// GameCombat.cpp: attacks, creatures, items and growth
 	std::vector<EnemyActor*> LiveEnemies() const;
 	std::vector<ItemActor*>  LiveItems() const;
-	void Attack();
+	void Attack(const Vec3* aim = nullptr);   // aim: turn to face this ground point first (a click)
 	void DamageEnemy(EnemyActor& e, float amount, const Vec3& push);
 	void KillEnemy(EnemyActor& e);
 	void DamagePlayer(float amount, const Vec3& push);
@@ -482,6 +499,7 @@ private:
 	void UpdateWeather(float dt);
 	void AdvanceDay();
 	void RollWeather();
+	int  RollNextWeather();
 	float WindAgainst(const Vec3& moveDir) const;   // [-1,1], positive when walking into the wind
 	void DrawWeatherHud();
 
@@ -500,6 +518,13 @@ private:
 	void HandleTitleKey(unsigned char key);
 	void DrawTitleScreen();
 	float TitleMist() const;   // [0,1] the extra mist the title shows the village through, lifting as play begins
+
+	// GameCinema.cpp: the opening film, the dawn the spores first crossed into the village, before the title
+	void UpdateCinema(float dt);
+	void DrawCinema();
+	void SkipCinema();
+	bool CinemaPlaying() const { return cinemaOn && cinemaLeave < 0.0f; }   // still running: keys skip it
+	bool CinemaShown() const { return cinemaOn; }                            // on screen, if only fading out
 
 	// GameAudio.cpp: music, beds and the sounds that come of what changed, every frame, paused or not
 	void UpdateSound(float dt);
@@ -526,6 +551,8 @@ private:
 	void DrawNarration();
 	const char* NarrationSpeaker() const;   // who says the line on screen now; empty when none
 	bool StoryCalm() const;   // nothing hostile close or closing in
+	void RecallAt(int index); // one of Hayul's memories of grandmother, said over play
+	void OutlineAround(const Vec3& at, float within, float strength);
 	bool MapOwned() const;    // found beside grandmother with her letter
 	void DrawMapPanel();      // M: her map spread out, notes beside the places they speak of
 	void DrawGrandmaMap(float x, float y, float w, float h, bool notes, int focus = -1);
@@ -648,6 +675,23 @@ private:
 	bool  neighborMet[kNeighborCount] = {};
 	int   neighborTalks[kNeighborCount] = {};      // talks since the first, to turn through what they say
 	bool  neighborsSeen = false;
+	// Yeoul's way (ContentDesign.md 6.7): 0 at the city's edge, 1 leading to the parents, 2 waiting there,
+	// 3 leading on to the tree, 4 at home under it.
+	int   yeoulStage = 0;
+	float yeoulTimer = 0.0f;
+	int   yeoulTip = 0;               // the next of her tips said on the way
+	float npcStuck = 0.0f;            // seconds a walking neighbour has made no headway
+	bool  placeSeen[PLACE_COUNT] = {};   // its memory has come back
+	bool  riceRecalled = false;       // "밥은 먹었냐", at the first radishes pulled at home
+	bool  yeoulGardenTold = false;    // she has said where the seed jar is
+	bool  yeoulGardenThanked = false; // and spoken of her parents once Hayul has been there
+	int   wifeStage = 0;              // Dohyeon's wife: 0 not asked, 1 asked, 2 his page left by her, 3 told him
+	bool  wifeDreamSeen = false;
+	int   f5Place = 0;                // (demo) the next of the city's places F5 goes to
+	bool  beatLook = false;           // the open beat has turned the view to beatLookAt
+	Vec3  beatLookAt;
+	float lookPan = 0.0f;             // [0,1] how far the view has gone to it
+	bool  lookOutlined = false;       // the ring round it is on and must be taken off once the view is back
 
 	CharacterStats stats;
 	float health = 76.0f;
@@ -702,6 +746,7 @@ private:
 	int   season = SEASON_SPRING;
 	int   seasonDay = 0;          // whole days spent in the current season
 	int   weather = WEATHER_CLEAR;
+	int   forecast = -1;          // the weather the next roll brings, decided a roll ahead so Yeoul can tell it
 	float weatherTimer = 60.0f;   // game seconds until the next roll
 	float rainLevel = 0.0f;       // [0,1], each eases toward the current weather
 	float snowLevel = 0.0f;
@@ -718,6 +763,7 @@ private:
 	float shake = 0.0f;           // [0,1] camera shake from the last blow
 	float cutaway = 0.0f;         // [0,1] how open the view through occluders is
 	float viewHeight = 20.0f;     // world height of the screen the camera eases toward
+	Vec3  walkDir;                // where the keys move Hayul this update, unit length; zero when standing
 	float treeView = 0.0f;        // [0,1] how far the view has drawn back to take in the great tree
 	std::vector<Footprint> footprints;
 	Vec3  lastPrintPos;
@@ -762,6 +808,13 @@ private:
 	float titleTime = 0.0f;       // seconds the title has shown; a key during the reveal skips to the menu
 	float titleLeave = -1.0f;     // >= 0 while the title gives way to play
 	int   titleCursor = 0;
+
+	Cinema cinema;                // the opening film; closed once it has given way to the title
+	bool  cinemaOn = true;        // before the title, while there are frames to play
+	bool  cinemaStarted = false;  // the first frame has come and the clock runs
+	float cinemaTime = 0.0f;
+	float cinemaLeave = -1.0f;    // >= 0 while the film fades off the title
+	bool  cinemaSkipped = false;
 
 	static const int kSaveSlots = 5;
 	bool  pauseOpen = false;      // the ESC menu over play
