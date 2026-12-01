@@ -2,6 +2,7 @@
 #include "Renderer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstring>
 #include <vector>
@@ -55,6 +56,8 @@ Renderer::Renderer(int sizeX, int sizeY)
 
 Renderer::~Renderer()
 {
+	loaderQuit = true;
+	if (loader.joinable()) loader.join();
 }
 
 void Renderer::Initialize(int sizeX, int sizeY)
@@ -80,8 +83,7 @@ void Renderer::Initialize(int sizeX, int sizeY)
 
 	CreateVertexBufferObjects();
 	CacheUniformLocations();
-	LoadModels();
-	LoadGroundTextures();
+	StartLoading();
 
 	fonts[0].Load("Fonts/NanumGothic-Regular.ttf", 16.0f);
 	fonts[1].Load("Fonts/NanumGothic-Bold.ttf", 22.0f);
@@ -655,50 +657,99 @@ void Renderer::CacheUniformLocations()
 	moviePosition = glGetAttribLocation(movieShader, "a_Position");
 }
 
-void Renderer::LoadModels()
+namespace
 {
-	std::vector<MeshData> meshData;
-	int built = 0;
-	LoadModelMeshes(meshData, built);
-
-	meshes.resize(meshData.size());
-	modelQueue.resize(meshData.size());
-	skeletons.resize(meshData.size());
-	int assets = 0;
-	for (size_t i = 0; i < meshData.size(); ++i)
+	double LoadClockMs()
 	{
-		// A model made in Blender wins; the shape recipe stands in when its file is missing.
-		if (LoadAssetModel((int)i))
-		{
-			++assets;
-			continue;
-		}
-
-		const std::vector<MeshVertex>& vertices = meshData[i].vertices;
-		if (vertices.empty()) continue;
-
-		glGenBuffers(1, &meshes[i].vbo);
-		glBindBuffer(GL_ARRAY_BUFFER, meshes[i].vbo);
-		glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(vertices.size() * sizeof(MeshVertex)), &vertices[0], GL_STATIC_DRAW);
-		meshes[i].count = (int)vertices.size();
+		return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count();
 	}
-
-	std::cout << "Models: " << assets << " from Assets/Models, the rest from shape recipes ("
-		<< ((int)meshData.size() - built) << " cached, " << built << " built).\n";
 }
 
-bool Renderer::LoadAssetModel(int id)
+void Renderer::StartLoading()
+{
+	// Every model has its place from the start, empty until it comes in, so a draw before then is skipped.
+	meshes.assign(MODEL_COUNT, GpuMesh());
+	modelQueue.resize(MODEL_COUNT);
+	skeletons.resize(MODEL_COUNT);
+	loadStartMs = LoadClockMs();
+	loader = std::thread(&Renderer::LoadInBackground, this);
+}
+
+void Renderer::LoadInBackground()
+{
+	std::vector<MeshData> recipes;
+	int built = 0;
+	LoadModelMeshes(recipes, built);
+
+	for (int id = 0; id < (int)recipes.size() && !loaderQuit; ++id)
+	{
+		// A model made in Blender wins; the shape recipe stands in when its file is missing.
+		LoadedModel m;
+		m.id = id;
+		if (!ReadAssetModel(id, m))
+		{
+			m.vertices.swap(recipes[id].vertices);
+			if (m.vertices.empty()) continue;
+		}
+		std::lock_guard<std::mutex> hold(loadLock);
+		loadedModels.push_back(std::move(m));
+	}
+
+	const char* layers[5] = { "grass", "moss", "dirt", "concrete", "forest" };
+	const char* kinds[3] = { "_albedo.jpg", "_normal.jpg", "_height.jpg" };
+	LoadedLayers ground[3];
+	for (int k = 0; k < 3 && !loaderQuit; ++k)
+	{
+		std::vector<std::string> files;
+		for (int i = 0; i < 5; ++i) files.push_back(std::string("Assets/Textures/ground_") + layers[i] + kinds[k]);
+		ground[k].ok = LoadImageLayers(files, ground[k].layers, ground[k].width, ground[k].height);
+	}
+
+	std::lock_guard<std::mutex> hold(loadLock);
+	for (int k = 0; k < 3; ++k) loadedGround[k] = std::move(ground[k]);
+	builtModels = built;
+	groundRead = true;
+	loaderDone = true;
+}
+
+bool Renderer::ReadAssetModel(int id, LoadedModel& out)
 {
 	std::string path;
 	if (!FindDataFile(std::string("Assets/Models/") + ModelName(id) + ".gsm", path)) return false;
+	if (!LoadAssetMesh(path, out.mesh)) return false;
+	out.asset = true;
 
-	AssetMesh asset;
-	if (!LoadAssetMesh(path, asset)) return false;
+	for (int t = 0; t < 3; ++t)
+	{
+		if (out.mesh.textures[t].empty()) continue;
+		if (!LoadImageFile("Assets/Textures/" + out.mesh.textures[t], out.pixels[t], out.width[t], out.height[t]))
+			out.pixels[t].clear();
+	}
 
-	GpuMesh& g = meshes[id];
+	std::string clips;
+	if (out.mesh.skeleton.BoneCount() > 0 && FindDataFile(std::string("Assets/Models/") + ModelName(id) + ".gsa", clips))
+		LoadAssetClips(clips, out.mesh.skeleton);
+	return true;
+}
+
+void Renderer::UploadModel(LoadedModel& m)
+{
+	GpuMesh& g = meshes[m.id];
+	if (!m.asset)
+	{
+		glGenBuffers(1, &g.vbo);
+		glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
+		glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(m.vertices.size() * sizeof(MeshVertex)), &m.vertices[0], GL_STATIC_DRAW);
+		glBindBuffer(GL_ARRAY_BUFFER, 0);
+		g.count = (int)m.vertices.size();
+		return;
+	}
+
+	const AssetMesh& asset = m.mesh;
 	glGenBuffers(1, &g.vbo);
 	glBindBuffer(GL_ARRAY_BUFFER, g.vbo);
 	glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(asset.vertices.size() * sizeof(AssetVertex)), &asset.vertices[0], GL_STATIC_DRAW);
+	glBindBuffer(GL_ARRAY_BUFFER, 0);
 
 	g.index32 = asset.vertices.size() > 65535;
 	glGenBuffers(1, &g.ebo);
@@ -714,7 +765,6 @@ bool Renderer::LoadAssetModel(int id)
 	}
 	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
 
-	g.count = (int)asset.indices.size();
 	g.asset = true;
 	g.specular = asset.specular;
 	g.emissive = asset.emissive;
@@ -723,45 +773,95 @@ bool Renderer::LoadAssetModel(int id)
 	const unsigned char fallback[3][4] = { { 255, 255, 255, 255 }, { 128, 128, 255, 255 }, { 255, 210, 0, 255 } };
 	for (int t = 0; t < 3; ++t)
 	{
-		if (!asset.textures[t].empty()) g.textures[t] = LoadTexture2D("Assets/Textures/" + asset.textures[t]);
+		g.textures[t] = UploadTexture2D(m.pixels[t], m.width[t], m.height[t]);
 		if (g.textures[t] == 0) g.textures[t] = SolidTexture(fallback[t][0], fallback[t][1], fallback[t][2], fallback[t][3]);
 	}
 
 	if (asset.skeleton.BoneCount() > 0)
 	{
-		skeletons[id] = asset.skeleton;
-		std::string clips;
-		if (FindDataFile(std::string("Assets/Models/") + ModelName(id) + ".gsa", clips))
-			LoadAssetClips(clips, skeletons[id]);
+		skeletons[m.id] = asset.skeleton;
 		g.skinned = true;
 	}
-	return true;
+	g.count = (int)asset.indices.size();
+	++assetModels;
 }
 
-void Renderer::LoadGroundTextures()
+void Renderer::UploadGround(int map)
 {
-	const char* layers[5] = { "grass", "moss", "dirt", "concrete", "forest" };
-	std::vector<std::string> albedo, normal, height;
-	for (int i = 0; i < 5; ++i)
-	{
-		std::string base = std::string("Assets/Textures/ground_") + layers[i];
-		albedo.push_back(base + "_albedo.jpg");
-		normal.push_back(base + "_normal.jpg");
-		height.push_back(base + "_height.jpg");
-	}
+	LoadedLayers& l = loadedGround[map];
+	groundUp[map] = l.ok ? UploadTextureArray(l.layers, l.width, l.height) : 0;
+	std::vector<std::vector<unsigned char>>().swap(l.layers);
+	if (map < 2) return;
 
-	groundAlbedo = LoadTextureArray(albedo);
-	groundNormal = LoadTextureArray(normal);
-	groundHeight = LoadTextureArray(height);
-	if (groundAlbedo == 0 || groundNormal == 0 || groundHeight == 0)
+	// All or nothing: the ground falls back to its painted colours.
+	if (groundUp[0] && groundUp[1] && groundUp[2])
 	{
-		// All or nothing: the ground falls back to its painted colours.
-		if (groundAlbedo) glDeleteTextures(1, &groundAlbedo);
-		if (groundNormal) glDeleteTextures(1, &groundNormal);
-		if (groundHeight) glDeleteTextures(1, &groundHeight);
-		groundAlbedo = groundNormal = groundHeight = 0;
+		groundAlbedo = groundUp[0];
+		groundNormal = groundUp[1];
+		groundHeight = groundUp[2];
+	}
+	else
+	{
+		for (int k = 0; k < 3; ++k)
+			if (groundUp[k]) glDeleteTextures(1, &groundUp[k]);
 	}
 	std::cout << "Ground: " << (groundAlbedo ? "Blender layers loaded" : "painted colours") << "\n";
+}
+
+bool Renderer::PumpLoading(float budgetMs)
+{
+	if (loaded) return true;
+	double start = LoadClockMs();
+	for (;;)
+	{
+		LoadedModel m;
+		bool model = false, ground = false, done = false;
+		{
+			std::lock_guard<std::mutex> hold(loadLock);
+			if (!loadedModels.empty())
+			{
+				m = std::move(loadedModels.front());
+				loadedModels.pop_front();
+				model = true;
+			}
+			else if (groundRead && groundNext < 3)
+			{
+				ground = true;
+			}
+			else
+			{
+				done = loaderDone;
+			}
+		}
+
+		// At least one piece a call, so loading always moves on.
+		if (model)
+		{
+			UploadModel(m);
+		}
+		else if (ground)
+		{
+			UploadGround(groundNext++);
+		}
+		else
+		{
+			if (!done) break;
+			loader.join();
+			loaded = true;
+			std::cout << "Models: " << assetModels << " from Assets/Models, the rest from shape recipes ("
+				<< (MODEL_COUNT - builtModels) << " cached, " << builtModels << " built), all in "
+				<< (int)(LoadClockMs() - loadStartMs) << " ms.\n";
+			break;
+		}
+		if (LoadClockMs() - start >= budgetMs) break;
+	}
+	return loaded;
+}
+
+void Renderer::FinishLoading()
+{
+	while (!PumpLoading(1.0e9f))
+		std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
 const Skeleton* Renderer::ModelSkeleton(int id) const

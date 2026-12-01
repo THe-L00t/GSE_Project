@@ -110,8 +110,9 @@ enum LoopId
 	LOOP_COUNT
 };
 
-// Everything is loaded before the game starts; after that FMOD is touched only on a thread of its own, and the
-// calls below just leave word for it.
+// The engine starts with the opening cue alone; every other file is loaded on the sound thread while the film plays,
+// a file a pass. After the constructor FMOD is touched only on that thread, and the calls below just leave word for
+// it. A sound asked for before its file is in is not heard.
 class Audio
 {
 public:
@@ -165,7 +166,10 @@ private:
 	void Run();
 	void Mix(float dt, const Request& want, const std::vector<Shot>& shots);
 	FMOD::Channel* Start(int id, float volume, float pitch);
-	void LoadAll();
+	void LoadMusic(int i);
+	void LoadLoop(int i);
+	void LoadSound(int i);
+	bool LoadNext();   // false once everything has been tried
 
 	// ---- the sound thread's own, once it has started ----
 
@@ -192,6 +196,7 @@ private:
 	FMOD::Channel* loopChannels[LOOP_COUNT] = {};
 	float          loopLevels[LOOP_COUNT] = {};
 
+	int loadStep = 0;
 	Rng rng{ 0xA0D10ULL };
 
 	// ---- shared with the game, under the lock ----

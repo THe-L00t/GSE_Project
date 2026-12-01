@@ -16,6 +16,7 @@ namespace
 	const float kFarView = 20.0f;      // the usual quarter view, and the furthest out
 	const float kNearView = 8.0f;
 	const float kTreeView = 30.0f;     // the furthest the view draws back to take in the great tree
+	const float kLoadBudgetMs = 4.0f;  // GPU uploads a frame while the opening film covers the loading
 }
 
 Game::Game(Renderer* r)
@@ -39,12 +40,21 @@ Game::Game(Renderer* r)
 
 	BuildVillage();
 
-	// The opening film plays before the title when its frames are there.
+	// The opening film plays before the title when its frames are there; without it the title waits for the models.
 	cinemaOn = cinema.Open("Assets/Cinema", 995, 24.0f);
+	if (!cinemaOn) renderer->FinishLoading();
 }
 
 void Game::Update(float dt, const bool* keys)
 {
+	// The models come in under the film a little each frame; once it no longer covers the screen, the rest is
+	// waited for.
+	if (!renderer->Loaded())
+	{
+		if (CinemaPlaying()) renderer->PumpLoading(kLoadBudgetMs);
+		else renderer->FinishLoading();
+	}
+
 	UpdateSound(dt);
 	if (messageTimer > 0.0f) messageTimer -= dt;
 

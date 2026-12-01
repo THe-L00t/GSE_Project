@@ -13,10 +13,11 @@
 
 namespace
 {
+	// One per thread: pictures are decoded on the loading thread as well as the main one.
 	IWICImagingFactory* Factory()
 	{
-		static IWICImagingFactory* factory = nullptr;
-		static bool tried = false;
+		static thread_local IWICImagingFactory* factory = nullptr;
+		static thread_local bool tried = false;
 		if (tried) return factory;
 		tried = true;
 
@@ -96,17 +97,25 @@ bool LoadImageRGBA(const std::string& path, std::vector<unsigned char>& pixels, 
 	return ok;
 }
 
-GLuint LoadTexture2D(const std::string& relative)
+bool LoadImageFile(const std::string& relative, std::vector<unsigned char>& pixels, int& width, int& height)
 {
 	std::string path;
+	if (FindDataFile(relative, path) && LoadImageRGBA(path, pixels, width, height)) return true;
+	std::cout << "Texture " << relative << " not found.\n";
+	return false;
+}
+
+GLuint LoadTexture2D(const std::string& relative)
+{
 	std::vector<unsigned char> pixels;
 	int w = 0, h = 0;
-	if (!FindDataFile(relative, path) || !LoadImageRGBA(path, pixels, w, h))
-	{
-		std::cout << "Texture " << relative << " not found.\n";
-		return 0;
-	}
+	if (!LoadImageFile(relative, pixels, w, h)) return 0;
+	return UploadTexture2D(pixels, w, h);
+}
 
+GLuint UploadTexture2D(const std::vector<unsigned char>& pixels, int w, int h)
+{
+	if (pixels.empty() || w <= 0 || h <= 0) return 0;
 	GLuint tex = 0;
 	glGenTextures(1, &tex);
 	glBindTexture(GL_TEXTURE_2D, tex);
@@ -133,21 +142,14 @@ GLuint SolidTexture(unsigned char r, unsigned char g, unsigned char b, unsigned 
 	return tex;
 }
 
-GLuint LoadTextureArray(const std::vector<std::string>& relatives)
+bool LoadImageLayers(const std::vector<std::string>& relatives, std::vector<std::vector<unsigned char>>& layers, int& w, int& h)
 {
-	if (relatives.empty()) return 0;
-
-	std::vector<std::vector<unsigned char>> layers(relatives.size());
-	int w = 0, h = 0;
+	layers.assign(relatives.size(), std::vector<unsigned char>());
+	if (relatives.empty()) return false;
 	for (size_t i = 0; i < relatives.size(); ++i)
 	{
-		std::string path;
 		int lw = 0, lh = 0;
-		if (!FindDataFile(relatives[i], path) || !LoadImageRGBA(path, layers[i], lw, lh))
-		{
-			std::cout << "Texture " << relatives[i] << " not found.\n";
-			return 0;
-		}
+		if (!LoadImageFile(relatives[i], layers[i], lw, lh)) return false;
 		if (i == 0)
 		{
 			w = lw;
@@ -156,10 +158,23 @@ GLuint LoadTextureArray(const std::vector<std::string>& relatives)
 		else if (lw != w || lh != h)
 		{
 			std::cout << "Texture " << relatives[i] << " differs in size from its array.\n";
-			return 0;
+			return false;
 		}
 	}
+	return true;
+}
 
+GLuint LoadTextureArray(const std::vector<std::string>& relatives)
+{
+	std::vector<std::vector<unsigned char>> layers;
+	int w = 0, h = 0;
+	if (!LoadImageLayers(relatives, layers, w, h)) return 0;
+	return UploadTextureArray(layers, w, h);
+}
+
+GLuint UploadTextureArray(const std::vector<std::vector<unsigned char>>& layers, int w, int h)
+{
+	if (layers.empty() || w <= 0 || h <= 0) return 0;
 	GLuint tex = 0;
 	glGenTextures(1, &tex);
 	glBindTexture(GL_TEXTURE_2D_ARRAY, tex);
