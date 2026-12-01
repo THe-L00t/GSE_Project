@@ -26,8 +26,9 @@
 | 5 | 분위기에 맞는 BGM | `bgm_opening` (ACE-Step, 한 번만, 그림과 함께 시작) | `Art/Audio/make_audio.py` 「cue」, `Audio.cpp` |
 | 6 | 타이틀 앞에서 재생 | JPEG 프레임을 별도 스레드가 미리 풀고 시계에 맞춰 올림. 아무 키·클릭으로 건너뜀, 끝나면 타이틀 아침으로 녹아듦 | `Cinema.cpp`, `GameCinema.cpp`, `Shaders/Movie.fs` |
 | 7 | 연출과 강조 효과 | 빛 번짐, 새벽 보라→포자 청록 색 보정, 비네트, 필름 그레인, 검정에서 열기, 포자가 닿는 세 순간 빛이 부풂, 끝에 포자 안개 | `Art/cinema/post.py` |
+| 8 | (같은 날) "연출 속도들이 좀 빠른 느낌 … 길어져도 돼" | 장면별 시간표로 15초 → 약 28초(668프레임). 장면 스크립트는 이야기 프레임(1~360)으로 쓰여 있고 필름 프레임을 그쪽으로 옮겨 읽는다. 자막·BGM 길이도 맞춤 | `Art/cinema/timing.py` |
 
-다시 만들기: `blender -b --factory-startup --python Art/cinema/opening.py` (프레임 `Art/cinema/frames`, 약 25분) → `python Art/Audio/make_audio.py bgm_opening` → `python Art/cinema/post.py` (게임 프레임 `SimpleGame/Assets/Cinema`, 확인용 `Art/cinema/opening.mp4`).
+다시 만들기: `blender -b --factory-startup --python Art/cinema/opening.py` (프레임 `Art/cinema/frames`, 약 50분) → `python Art/Audio/make_audio.py bgm_opening` → `python Art/cinema/post.py` (게임 프레임 `SimpleGame/Assets/Cinema`, 확인용 `Art/cinema/opening.mp4`).
 
 ### v0.12 (2026-11-30) — 후반 개편 「잠든 도시의 네 장소」
 
