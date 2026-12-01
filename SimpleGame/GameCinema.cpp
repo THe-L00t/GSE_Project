@@ -3,7 +3,7 @@
 
 namespace
 {
-	const int   kCinemaFrames = 360;
+	const int   kCinemaFrames = 668;
 	const float kCinemaFps = 24.0f;
 	const float kFadeOff = 1.4f;      // the film's last frame dissolving into the title's morning
 	const float kSkipFade = 0.6f;
@@ -20,11 +20,11 @@ namespace
 
 	const Subtitle kSubtitles[] =
 	{
-		{ 0.35f,  2.75f, "",       "스물일곱 해, 저수지의 물안개가 마을을 지켜 주었다." },
-		{ 3.35f,  5.85f, "할머니", "아이고... 물이 또 줄었네." },
-		{ 8.10f,  9.70f, "할머니", "...별거 아니다." },
-		{ 9.85f, 11.95f, "",       "그해 봄, 포자가 처음으로 산을 넘어왔다." },
-		{ 12.5f, 14.70f, "하율",   "할머니, 이것 봐요. 예쁘다..." },
+		{ 0.6f,  4.6f,  "",       "스물일곱 해, 저수지의 물안개가 마을을 지켜 주었다." },
+		{ 5.6f,  9.7f,  "할머니", "아이고... 물이 또 줄었네." },
+		{ 13.8f, 16.4f, "할머니", "...별거 아니다." },
+		{ 17.6f, 22.0f, "",       "그해 봄, 포자가 처음으로 산을 넘어왔다." },
+		{ 23.3f, 27.3f, "하율",   "할머니, 이것 봐요. 예쁘다..." },
 	};
 
 	Vec3 SpeakerInk(const char* speaker)

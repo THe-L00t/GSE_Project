@@ -40,7 +40,7 @@ Game::Game(Renderer* r)
 	BuildVillage();
 
 	// The opening film plays before the title when its frames are there.
-	cinemaOn = cinema.Open("Assets/Cinema", 360, 24.0f);
+	cinemaOn = cinema.Open("Assets/Cinema", 668, 24.0f);
 }
 
 void Game::Update(float dt, const bool* keys)
