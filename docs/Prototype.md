@@ -28,6 +28,7 @@
 | 7 | 연출과 강조 효과 | 빛 번짐, 새벽 보라→포자 청록 색 보정, 비네트, 필름 그레인, 검정에서 열기, 포자가 닿는 세 순간 빛이 부풂, 끝에 포자 안개 | `Art/cinema/post.py` |
 | 8 | (같은 날) "연출 속도들이 좀 빠른 느낌 … 길어져도 돼" | 장면별 시간표로 15초 → 약 28초(668프레임). 장면 스크립트는 이야기 프레임(1~360)으로 쓰여 있고 필름 프레임을 그쪽으로 옮겨 읽는다. 자막·BGM 길이도 맞춤 | `Art/cinema/timing.py` |
 | 9 | (같은 날) "할머니가 벽을 뚫고 나옴 / 포자가 실제로 이동하게 / 후반 여전히 빠름" | 할머니 경로를 집 모서리 밖으로. 포자는 바람에 실려 들어오고(떠도는 것), 저마다 능선을 넘어 내려오며(강), 위에서 내려앉음(지붕) — 필름 시간 기준. 후반 장면을 가장 늘려 약 41초(995프레임), 끝 카메라 이동 축소, BGM 43초 | `Art/cinema/opening.py` `pose_grandma`·`build_spores`·`move_spores`, `timing.py` |
+| 10 | (같은 날) "영상 나오는 중에 로드할거 최대한 … 멀티스레드" | 모델·텍스처·땅 지도는 로딩 스레드가 읽고 디코딩, 주 스레드는 영상 중 프레임당 4ms 안에서 GPU 업로드. 소리는 오프닝 곡만 먼저, 나머지는 소리 스레드가 하나씩. 영상 종료·건너뛰기 때 남은 것을 기다림. 실행 2초 안에 영상이 보임(전에는 1.6초 더 기다림) | `Renderer::StartLoading`·`LoadInBackground`·`PumpLoading`, `Audio::LoadNext`, `Game::Update` |
 
 다시 만들기: `blender -b --factory-startup --python Art/cinema/opening.py` (프레임 `Art/cinema/frames`, 약 75분) → `python Art/Audio/make_audio.py bgm_opening` → `python Art/cinema/post.py` (게임 프레임 `SimpleGame/Assets/Cinema`, 확인용 `Art/cinema/opening.mp4`).
 
