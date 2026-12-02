@@ -18,6 +18,8 @@ but WITHOUT ANY WARRANTY.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
 
@@ -224,6 +226,17 @@ static unsigned char SpecialToKey(int key)
 	}
 }
 
+static bool StartMonitor()
+{
+	if (g_Monitor.Start(kMonitorPort))
+	{
+		std::cout << "Monitor on: http://localhost:" << kMonitorPort << "\n";
+		return true;
+	}
+	std::cout << "Monitor could not listen on port " << kMonitorPort << "\n";
+	return false;
+}
+
 static void ToggleMonitor()
 {
 	if (g_Monitor.IsRunning())
@@ -231,14 +244,15 @@ static void ToggleMonitor()
 		g_Monitor.Stop();
 		std::cout << "Monitor off\n";
 	}
-	else if (g_Monitor.Start(kMonitorPort))
-	{
-		std::cout << "Monitor on: http://localhost:" << kMonitorPort << "\n";
-	}
-	else
-	{
-		std::cout << "Monitor could not listen on port " << kMonitorPort << "\n";
-	}
+	else StartMonitor();
+}
+
+// The monitor page opens in the default browser as soon as the game starts.
+static void OpenMonitorPage()
+{
+	wchar_t url[64];
+	swprintf_s(url, L"http://localhost:%d", kMonitorPort);
+	ShellExecuteW(NULL, L"open", url, NULL, NULL, SW_SHOWNOACTIVATE);
 }
 
 void SpecialKeyInput(int key)
@@ -350,7 +364,7 @@ int main(int argc, char **argv)
 	std::cout << " T             : toggle fast time of day\n";
 	std::cout << " F2            : skip to Route 32\n";
 	std::cout << " F5            : on the road, jump to the next story place (demo)\n";
-	std::cout << " F3            : toggle state monitor (browser)\n";
+	std::cout << " F3            : state monitor (browser) on/off, on at start\n";
 	std::cout << " F4            : graphics options\n";
 	std::cout << " wheel drag    : zoom toward the player\n";
 	std::cout << " ESC           : menu (save, load, options, quit)\n\n";
@@ -365,6 +379,8 @@ int main(int argc, char **argv)
 	int width, height;
 	glfwGetFramebufferSize(g_Window, &width, &height);
 	Reshape(g_Window, width, height);
+
+	if (StartMonitor()) OpenMonitorPage();
 
 	g_PrevTime = NowMs();
 	g_StatsStart = g_PrevTime;
