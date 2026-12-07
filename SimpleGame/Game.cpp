@@ -308,6 +308,7 @@ void Game::OnKeyDown(unsigned char key)
 		{
 			mapOpen = true;
 			mapUnread = false;
+			ShowMapSheet(HayulSheetFirst() ? 1 : 0);
 		}
 		return;
 	}

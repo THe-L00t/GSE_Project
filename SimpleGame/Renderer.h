@@ -111,6 +111,30 @@ struct MapParams
 	bool  playerShown = false;
 };
 
+// Hayul's own map past the lone tree (Shaders/HayulMap.fs), in the shader's order.
+enum HayulSite
+{
+	HAYUL_LONE_TREE,      // where her grandmother's sheet ends and this one is taped on
+	HAYUL_RIDGE,
+	HAYUL_PARENTS,
+	HAYUL_ROOT,           // the great tree and the home under it
+	HAYUL_PLACE,          // the city's four places, in CityPlace order
+	HAYUL_WIFE = HAYUL_PLACE + 4,
+	HAYUL_SITE_COUNT
+};
+
+struct HayulMapParams
+{
+	float x0 = 0.0f;
+	float z0 = 0.0f;
+	float x1 = 1.0f;
+	float z1 = 1.0f;
+	Vec3  sites[HAYUL_SITE_COUNT];
+	int   state[HAYUL_SITE_COUNT] = {};   // 0 not on it, 1 marked where she is sent, 2 drawn once she has been
+	Vec3  player;
+	bool  playerShown = false;
+};
+
 // The level's one pond: its middle, its half sizes and turn (PondShore in Mesh.h), the band of mud the water
 // has drawn back from, and how thick the mist on it lies.
 struct ShoreParams
@@ -238,6 +262,7 @@ public:
 	void DrawFade(const Vec3& color, float alpha);
 	// The map's paper and pencil, filling a pixel rectangle; the words on it are drawn as text after it.
 	void DrawMap(float x, float y, float w, float h, const MapParams& params);
+	void DrawHayulMap(float x, float y, float w, float h, const HayulMapParams& params);
 
 	// A picture already in a texture (a film frame), filling a pixel rectangle.
 	void DrawImagePx(GLuint texture, float x, float y, float w, float h, float alpha);
@@ -427,6 +452,17 @@ private:
 		GLint positionAttrib = -1;
 	};
 
+	struct HayulMapLocations
+	{
+		GLint rect = -1;
+		GLint size = -1;
+		GLint world = -1;
+		GLint sites = -1;
+		GLint player = -1;
+		GLint time = -1;
+		GLint positionAttrib = -1;
+	};
+
 	// An outlined model's silhouette, drawn flat into the outline target after the scene.
 	struct OutlineDraw
 	{
@@ -548,6 +584,8 @@ private:
 	GLuint textShader = 0;
 	GLuint mapShader = 0;
 	MapLocations mapLoc;
+	GLuint hayulMapShader = 0;
+	HayulMapLocations hayulLoc;
 	GLuint movieShader = 0;
 	GLint  movieRect = -1;
 	GLint  movieImage = -1;

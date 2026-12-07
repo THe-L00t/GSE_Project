@@ -79,6 +79,7 @@ void Renderer::Initialize(int sizeX, int sizeY)
 	outlineShader   = CompileShaders("Shaders/Lit.vs",       "Shaders/Outline.fs");
 	textShader      = CompileShaders("Shaders/Text.vs",      "Shaders/Text.fs");
 	mapShader       = CompileShaders("Shaders/Overlay.vs",   "Shaders/Map.fs");
+	hayulMapShader  = CompileShaders("Shaders/Overlay.vs",   "Shaders/HayulMap.fs");
 	movieShader     = CompileShaders("Shaders/Overlay.vs",   "Shaders/Movie.fs");
 
 	CreateVertexBufferObjects();
@@ -650,6 +651,14 @@ void Renderer::CacheUniformLocations()
 	mapLoc.player = glGetUniformLocation(mapShader, "u_Player");
 	mapLoc.time = glGetUniformLocation(mapShader, "u_Time");
 	mapLoc.positionAttrib = glGetAttribLocation(mapShader, "a_Position");
+
+	hayulLoc.rect = glGetUniformLocation(hayulMapShader, "u_Rect");
+	hayulLoc.size = glGetUniformLocation(hayulMapShader, "u_Size");
+	hayulLoc.world = glGetUniformLocation(hayulMapShader, "u_World");
+	hayulLoc.sites = glGetUniformLocation(hayulMapShader, "u_Sites");
+	hayulLoc.player = glGetUniformLocation(hayulMapShader, "u_Player");
+	hayulLoc.time = glGetUniformLocation(hayulMapShader, "u_Time");
+	hayulLoc.positionAttrib = glGetAttribLocation(hayulMapShader, "a_Position");
 
 	movieRect = glGetUniformLocation(movieShader, "u_Rect");
 	movieImage = glGetUniformLocation(movieShader, "u_Image");
@@ -2108,6 +2117,39 @@ void Renderer::DrawMap(float x, float y, float w, float h, const MapParams& para
 	glDrawArrays(GL_TRIANGLES, 0, 6);
 	++drawCalls;
 	glDisableVertexAttribArray(mapLoc.positionAttrib);
+}
+
+void Renderer::DrawHayulMap(float x, float y, float w, float h, const HayulMapParams& params)
+{
+	if (hayulMapShader == 0 || hayulLoc.positionAttrib < 0 || w <= 0.0f || h <= 0.0f) return;
+
+	FlushText();
+	glUseProgram(hayulMapShader);
+
+	float ndcX = (x / (float)windowSizeX) * 2.0f - 1.0f;
+	float ndcY = 1.0f - ((y + h) / (float)windowSizeY) * 2.0f;
+	glUniform4f(hayulLoc.rect, ndcX, ndcY, (w / (float)windowSizeX) * 2.0f, (h / (float)windowSizeY) * 2.0f);
+	glUniform2f(hayulLoc.size, w, h);
+	glUniform4f(hayulLoc.world, params.x0, params.z0, params.x1 - params.x0, params.z1 - params.z0);
+
+	float sites[HAYUL_SITE_COUNT * 4];
+	for (int i = 0; i < HAYUL_SITE_COUNT; ++i)
+	{
+		sites[i * 4 + 0] = params.sites[i].x;
+		sites[i * 4 + 1] = params.sites[i].z;
+		sites[i * 4 + 2] = (float)params.state[i];
+		sites[i * 4 + 3] = 0.0f;
+	}
+	glUniform4fv(hayulLoc.sites, HAYUL_SITE_COUNT, sites);
+	glUniform4f(hayulLoc.player, params.player.x, params.player.z, params.playerShown ? 1.0f : 0.0f, 0.0f);
+	glUniform1f(hayulLoc.time, time);
+
+	glBindBuffer(GL_ARRAY_BUFFER, vboScreen);
+	glEnableVertexAttribArray(hayulLoc.positionAttrib);
+	glVertexAttribPointer(hayulLoc.positionAttrib, 3, GL_FLOAT, GL_FALSE, sizeof(float) * 3, 0);
+	glDrawArrays(GL_TRIANGLES, 0, 6);
+	++drawCalls;
+	glDisableVertexAttribArray(hayulLoc.positionAttrib);
 }
 
 void Renderer::DrawImagePx(GLuint texture, float x, float y, float w, float h, float alpha)

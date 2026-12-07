@@ -143,6 +143,9 @@ void Game::StartRoute(uint64_t seed)
 	yeoulGardenThanked = false;
 	wifeStage = 0;
 	wifeDreamSeen = false;
+	for (int i = 0; i < HAYUL_SITE_COUNT; ++i) hayulSite[i] = 0;
+	hayulUnread = false;
+	mapSheet = 0;
 	f5Place = 0;
 	beatLook = false;
 	lookPan = 0.0f;
@@ -196,6 +199,7 @@ void Game::UpdateRoute(float dt, const bool* keys)
 	UpdateRouteDeer(dt);
 	UpdateHome(dt);
 	UpdateGuide();
+	UpdateHayulMap();
 	UpdateStory(dt);
 
 	// Deeper, more overgrown chunks carry thicker spores, and the sleeping city most, drawn toward the great tree.
@@ -1065,6 +1069,11 @@ void Game::DrawRouteHud()
 	{
 		float pulse = 0.75f + 0.25f * sinf(time * 3.0f);
 		DrawHudLine("[M] 할머니의 지도에 새 글씨", Vec3(0.93f, 0.86f, 0.66f) * pulse);
+	}
+	if (hayulUnread)
+	{
+		float pulse = 0.75f + 0.25f * sinf(time * 3.0f);
+		DrawHudLine("[M] 하율의 지도에 새 표시", Vec3(0.93f, 0.86f, 0.66f) * pulse);
 	}
 
 	const ChunkActor* here = EnsureChunk(playerChunkX, playerChunkZ);

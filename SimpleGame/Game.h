@@ -556,6 +556,14 @@ private:
 	bool MapOwned() const;    // found beside grandmother with her letter
 	void DrawMapPanel();      // M: her map spread out, notes beside the places they speak of
 	void DrawGrandmaMap(float x, float y, float w, float h, bool notes, int focus = -1);
+	void UpdateHayulMap();    // marks where she is sent, draws where she has been
+	bool HayulMapStarted() const;
+	bool HayulSheetFirst() const;   // off her grandmother's paper: her own sheet comes up first
+	Vec3 HayulSitePos(int site) const;
+	void DrawHayulMap(float x, float y, float w, float h);
+	void DrawHayulList(int x, int y, int maxWidth);
+	void ShowMapSheet(int sheet);
+	int  JournalSheet() const;     // which map the journal's map page shows
 	int  DrawWrapped(int x, int y, const char* text, int maxWidth, const Vec3& color);   // lines used
 	void OpenBeat(const StoryBeat& beat);
 	void MarkMemo(int memo);
@@ -711,9 +719,12 @@ private:
 	float torchBattery = 100.0f;
 	bool  bagOpen = false;
 	bool  journalOpen = false;
-	int   journalPage = 0;        // 0 the relics, 1 grandmother's map notes
-	bool  mapOpen = false;        // grandmother's map spread out (M)
+	int   journalPage = 0;        // 0 the relics, 1 the map that comes up first, 2 the other one
+	bool  mapOpen = false;        // a map spread out (M)
+	int   mapSheet = 0;           // 0 grandmother's, 1 Hayul's own
 	bool  mapUnread = false;      // a note has come up on it since it was last opened
+	int   hayulSite[HAYUL_SITE_COUNT] = {};   // as HayulMapParams::state
+	bool  hayulUnread = false;    // something new on her own sheet since it was last looked at
 	bool  packOpen = false;       // the departure: choosing what goes in the bag
 	int   mealsEaten = 0;
 	bool  enemySeen[ENEMY_TYPE_COUNT] = {};
