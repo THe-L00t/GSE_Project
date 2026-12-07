@@ -64,7 +64,7 @@ namespace
 		"철물점", "급수탑", "여울의 꽃밭", "옛 절터", "도현 아저씨의 아내",
 	};
 	const Vec3 kHayulInk(0.30f, 0.28f, 0.27f);
-	const float kHayulReach = 14.0f;   // close enough to Dohyeon's wife to have been there
+	const float kHayulReach = 14.0f;   // close enough to the pylon or Dohyeon's wife to have been there
 
 	struct MemoText
 	{
@@ -763,7 +763,8 @@ void Game::UpdateHayulMap()
 {
 	// Sent somewhere by the goal, or by someone pointing, it is marked; once she has been there, it is drawn.
 	int want[HAYUL_SITE_COUNT] = {};
-	want[HAYUL_RIDGE] = ridgeClimbed ? 2 : (guide == GUIDE_RIDGE ? 1 : 0);
+	bool byRidge = DistXZ(player->Position(), routeMap.Sites().ridge) < kHayulReach;
+	want[HAYUL_RIDGE] = (ridgeClimbed || byRidge) ? 2 : (guide == GUIDE_RIDGE ? 1 : 0);
 	want[HAYUL_PARENTS] = parentsFound ? 2 : 0;
 	want[HAYUL_ROOT] = rootReached ? 2 : (guide == GUIDE_ROOT ? 1 : 0);
 	int need = guide == GUIDE_HOME ? NextHomeNeed() : -1;
