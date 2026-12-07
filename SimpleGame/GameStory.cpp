@@ -202,9 +202,9 @@ void Game::UpdateStory(float dt)
 	UpdateNarration(dt);
 
 	// A beat never opens in the middle of a fight; it waits until the road has been quiet a moment. One that
-	// follows the beat before it opens as soon as that one closes.
+	// follows the beat before it opens as soon as that one closes. None cuts into Hayul taping on her own sheet.
 	storyCalm = (deathTimer < 0.0f && StoryCalm()) ? storyCalm + dt : 0.0f;
-	if (storyQueue.empty() || DialogOpen()) return;
+	if (storyQueue.empty() || DialogOpen() || sheetTaping >= 0.0f) return;
 	if (storyCalm < kStoryCalm && !storyQueue.front().follows) return;
 
 	StoryBeat beat = storyQueue.front();
@@ -354,7 +354,7 @@ void Game::MarkMemo(int memo)
 		mapUnread = true;
 		return;
 	}
-	if (DialogOpen())
+	if (DialogOpen() || sheetTaping >= 0.0f)
 	{
 		beat.follows = true;
 		storyQueue.insert(storyQueue.begin(), beat);

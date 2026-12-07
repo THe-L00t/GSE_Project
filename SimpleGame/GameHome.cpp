@@ -1194,6 +1194,18 @@ void Game::SkipToNextSite()
 {
 	if (level != LEVEL_ROUTE || DialogOpen() || MenuOpen() || deathTimer >= 0.0f) return;
 
+	// What the story still has to say is said first, without waiting for quiet, and her sheet finishes going on.
+	if (sheetTaping >= 0.0f) return;
+	if (!storyQueue.empty())
+	{
+		StoryBeat beat = storyQueue.front();
+		storyQueue.erase(storyQueue.begin());
+		OpenBeat(beat);
+		storyCalm = 0.0f;
+		ShowMessage("(시연용) 남은 이야기를 먼저 본다. 끝나면 F5 로 다음 장소.", 3.0f);
+		return;
+	}
+
 	// Every press goes on to the next place. A place this left Hayul at counts as passed when it is pressed again,
 	// whether or not the wall was read or the pylon climbed, so pressing alone reaches the tree.
 	const StorySites& s = routeMap.Sites();
