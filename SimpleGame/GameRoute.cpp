@@ -145,6 +145,7 @@ void Game::StartRoute(uint64_t seed)
 	wifeDreamSeen = false;
 	for (int i = 0; i < HAYUL_SITE_COUNT; ++i) hayulSite[i] = 0;
 	hayulUnread = false;
+	sheetTaping = -1.0f;
 	mapSheet = 0;
 	f5Place = 0;
 	beatLook = false;

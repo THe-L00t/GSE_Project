@@ -65,6 +65,7 @@ namespace
 	};
 	const Vec3 kHayulInk(0.30f, 0.28f, 0.27f);
 	const float kHayulReach = 14.0f;   // close enough to the pylon or Dohyeon's wife to have been there
+	const float kSheetRise = 0.7f;     // seconds her sheet takes to come up under her grandmother's
 
 	struct MemoText
 	{
@@ -679,6 +680,14 @@ void Game::DrawMemoMap()
 	x += memoMapLeft ? -away : away;
 	renderer->DrawPanelPx(x + 7.0f, y + 9.0f, w, h, UI_SHADOW, Vec3(0.0f, 0.0f, 0.0f), 0.35f * shown);
 	DrawGrandmaMap(x, y, w, h, true, memoMap);
+
+	// The lone tree's note put away, Hayul's own sheet comes up from below and is taped over the foot of hers.
+	if (memoMap != MEMO_TREE || !HayulMapStarted()) return;
+	float up = sheetTaping >= 0.0f ? SmoothStep(0.0f, kSheetRise, sheetTaping) : 1.0f;
+	float rest = y + h * 0.82f;
+	float hy = rest + (1.0f - up) * ((float)renderer->GetHeight() - rest + 20.0f);
+	renderer->DrawPanelPx(x + 7.0f, hy + 9.0f, w, h, UI_SHADOW, Vec3(0.0f, 0.0f, 0.0f), 0.35f * shown);
+	DrawHayulMap(x, hy, w, h);
 }
 
 void Game::DrawGrandmaMap(float x, float y, float w, float h, bool notes, int focus)
@@ -776,22 +785,26 @@ void Game::UpdateHayulMap()
 	bool byWife = DistXZ(player->Position(), routeMap.Sites().wife) < kHayulReach;
 	want[HAYUL_WIFE] = (wifeDreamSeen || wifeStage >= 2 || (wifeStage >= 1 && byWife)) ? 2 : (wifeStage >= 1 ? 1 : 0);
 
+	// Kept from the first, but her sheet only comes out once the lone tree's note is put away.
 	for (int i = HAYUL_RIDGE; i < HAYUL_SITE_COUNT; ++i)
 	{
 		if (want[i] <= hayulSite[i]) continue;
 		hayulSite[i] = want[i];
-		hayulUnread = true;
+		if (HayulMapStarted()) hayulUnread = true;
 	}
-	if (HayulMapStarted()) hayulSite[HAYUL_LONE_TREE] = 2;
 }
 
 bool Game::HayulMapStarted() const
 {
-	for (int i = HAYUL_RIDGE; i < HAYUL_SITE_COUNT; ++i)
-	{
-		if (hayulSite[i] > 0) return true;
-	}
-	return false;
+	return hayulSite[HAYUL_LONE_TREE] == 2;
+}
+
+void Game::TapeHayulSheet()
+{
+	hayulSite[HAYUL_LONE_TREE] = 2;
+	hayulUnread = true;
+	sheetTaping = 0.0f;
+	audio.Play(SND_PAPER);
 }
 
 bool Game::HayulSheetFirst() const

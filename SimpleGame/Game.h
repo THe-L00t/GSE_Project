@@ -557,7 +557,8 @@ private:
 	void DrawMapPanel();      // M: her map spread out, notes beside the places they speak of
 	void DrawGrandmaMap(float x, float y, float w, float h, bool notes, int focus = -1);
 	void UpdateHayulMap();    // marks where she is sent, draws where she has been
-	bool HayulMapStarted() const;
+	bool HayulMapStarted() const;   // taped on once the lone tree's note is read
+	void TapeHayulSheet();
 	bool HayulSheetFirst() const;   // off her grandmother's paper: her own sheet comes up first
 	Vec3 HayulSitePos(int site) const;
 	void DrawHayulMap(float x, float y, float w, float h);
@@ -725,6 +726,7 @@ private:
 	bool  mapUnread = false;      // a note has come up on it since it was last opened
 	int   hayulSite[HAYUL_SITE_COUNT] = {};   // as HayulMapParams::state
 	bool  hayulUnread = false;    // something new on her own sheet since it was last looked at
+	float sheetTaping = -1.0f;    // seconds since her sheet began coming up under her grandmother's; -1 none
 	bool  packOpen = false;       // the departure: choosing what goes in the bag
 	int   mealsEaten = 0;
 	bool  enemySeen[ENEMY_TYPE_COUNT] = {};

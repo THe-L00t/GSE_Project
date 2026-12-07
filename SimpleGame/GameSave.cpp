@@ -552,6 +552,8 @@ bool Game::LoadFromSlot(int slot)
 	FieldInts(f, "hayulMap", hayulSite, HAYUL_SITE_COUNT);
 	for (int i = 0; i < HAYUL_SITE_COUNT; ++i) hayulSite[i] = hayulSite[i] < 0 ? 0 : (hayulSite[i] > 2 ? 2 : hayulSite[i]);
 	hayulUnread = FieldBool(f, "hayulUnread");
+	if (memoSeen[MEMO_TREE] && hayulSite[HAYUL_LONE_TREE] == 0) hayulSite[HAYUL_LONE_TREE] = 2;
+	sheetTaping = -1.0f;
 	yeoulTimer = 0.0f;
 	RefreshHomeLooks();
 
