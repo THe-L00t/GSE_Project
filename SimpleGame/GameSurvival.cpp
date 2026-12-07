@@ -230,18 +230,24 @@ bool Game::HandleMenuKey(unsigned char key)
 	if (journalOpen)
 	{
 		if (key == 'b' || key == 27) journalOpen = false;
-		else if (key == '\t') journalPage = 1 - journalPage;
+		else if (key == '\t')
+		{
+			journalPage = journalPage == 0 ? 1 : (journalPage == 1 && HayulMapStarted() ? 2 : 0);
+			if (journalPage > 0 && JournalSheet() == 1) hayulUnread = false;
+		}
 		else if (key == 'm' && MapOwned())
 		{
 			journalOpen = false;
 			mapOpen = true;
 			mapUnread = false;
+			ShowMapSheet(journalPage > 0 ? JournalSheet() : (HayulSheetFirst() ? 1 : 0));
 		}
 		return true;
 	}
 	if (mapOpen)
 	{
 		if (key == 'm' || key == 27) mapOpen = false;
+		else if (key == '\t' && HayulMapStarted()) ShowMapSheet(1 - mapSheet);
 		return true;
 	}
 	return false;
@@ -368,10 +374,26 @@ void Game::DrawJournalPanel()
 	int y = (int)py + 44;
 	const KeyHint closeHint[] = { { "[B] 닫기", 'b' } };
 	DrawKeyHints(x, (int)(py + ph) - 18, closeHint, 1, kHudAccent);
-	const KeyHint page[] = { { journalPage == 0 ? "[Tab] 할머니의 지도" : "[Tab] 유물 도감", '\t' } };
+	int sheet = JournalSheet();
+	const char* next = "[Tab] 유물 도감";
+	if (journalPage == 0) next = HayulSheetFirst() ? "[Tab] 하율의 지도" : "[Tab] 할머니의 지도";
+	else if (journalPage == 1 && HayulMapStarted()) next = sheet == 1 ? "[Tab] 할머니의 지도" : "[Tab] 하율의 지도";
+	const KeyHint page[] = { { next, '\t' } };
 	DrawKeyHints(x + 120, (int)(py + ph) - 18, page, 1, kHudDim);
 
-	if (journalPage == 1)
+	if (journalPage > 0 && sheet == 1)
+	{
+		// Her own sheet on the left; where she is to go and where she has been on the right.
+		renderer->DrawTexts(x, y, "하율의 지도", kHudInk, true);
+		renderer->DrawTexts(x + 250, y, "할머니 지도 너머   [M] 크게 펼치기", kHudDim, false);
+		float mh = ph - 110.0f;
+		float mw = mh * 0.62f;
+		DrawHayulMap((float)x, (float)y + 22.0f, mw, mh);
+		int listX = x + (int)mw + 28;
+		DrawHayulList(listX, y + 50, (int)(px + pw) - listX - 30);
+		return;
+	}
+	if (journalPage > 0)
 	{
 		// Her map on the left, as she drew it; the notes read so far on the right.
 		renderer->DrawTexts(x, y, "할머니의 지도", kHudInk, true);

@@ -226,6 +226,9 @@
     <None Include="Shaders\Map.fs">
       <Filter>소스 파일\Shaders</Filter>
     </None>
+    <None Include="Shaders\HayulMap.fs">
+      <Filter>소스 파일\Shaders</Filter>
+    </None>
     <None Include="Shaders\Movie.fs">
       <Filter>소스 파일\Shaders</Filter>
     </None>

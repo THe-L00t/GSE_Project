@@ -303,6 +303,8 @@ public:
 	void SkipToNextSite();
 
 	bool WantsQuit() const { return quit; }
+	// Asked once the opening film is over: the main loop opens the state monitor page if the answer was yes.
+	bool TakeMonitorRequest();
 
 	// GameMonitor.cpp: a read-only snapshot for the browser monitor
 	std::string MonitorJson() const;
@@ -517,6 +519,8 @@ private:
 	void UpdateTitle(float dt);
 	void HandleTitleKey(unsigned char key);
 	void DrawTitleScreen();
+	void HandleMonitorAskKey(unsigned char key);
+	void DrawMonitorAsk();
 	float TitleMist() const;   // [0,1] the extra mist the title shows the village through, lifting as play begins
 
 	// GameCinema.cpp: the opening film, the dawn the spores first crossed into the village, before the title
@@ -556,6 +560,15 @@ private:
 	bool MapOwned() const;    // found beside grandmother with her letter
 	void DrawMapPanel();      // M: her map spread out, notes beside the places they speak of
 	void DrawGrandmaMap(float x, float y, float w, float h, bool notes, int focus = -1);
+	void UpdateHayulMap();    // marks where she is sent, draws where she has been
+	bool HayulMapStarted() const;   // taped on once the lone tree's note is read
+	void TapeHayulSheet();
+	bool HayulSheetFirst() const;   // off her grandmother's paper: her own sheet comes up first
+	Vec3 HayulSitePos(int site) const;
+	void DrawHayulMap(float x, float y, float w, float h);
+	void DrawHayulList(int x, int y, int maxWidth);
+	void ShowMapSheet(int sheet);
+	int  JournalSheet() const;     // which map the journal's map page shows
 	int  DrawWrapped(int x, int y, const char* text, int maxWidth, const Vec3& color);   // lines used
 	void OpenBeat(const StoryBeat& beat);
 	void MarkMemo(int memo);
@@ -711,9 +724,13 @@ private:
 	float torchBattery = 100.0f;
 	bool  bagOpen = false;
 	bool  journalOpen = false;
-	int   journalPage = 0;        // 0 the relics, 1 grandmother's map notes
-	bool  mapOpen = false;        // grandmother's map spread out (M)
+	int   journalPage = 0;        // 0 the relics, 1 the map that comes up first, 2 the other one
+	bool  mapOpen = false;        // a map spread out (M)
+	int   mapSheet = 0;           // 0 grandmother's, 1 Hayul's own
 	bool  mapUnread = false;      // a note has come up on it since it was last opened
+	int   hayulSite[HAYUL_SITE_COUNT] = {};   // as HayulMapParams::state
+	bool  hayulUnread = false;    // something new on her own sheet since it was last looked at
+	float sheetTaping = -1.0f;    // seconds since her sheet began coming up under her grandmother's; -1 none
 	bool  packOpen = false;       // the departure: choosing what goes in the bag
 	int   mealsEaten = 0;
 	bool  enemySeen[ENEMY_TYPE_COUNT] = {};
@@ -805,6 +822,8 @@ private:
 	bool  quit = false;
 
 	bool  onTitle = true;         // the title screen, before play has begun
+	int   monitorAsk = 0;         // 0 not yet asked, 1 asking whether to open the state monitor, 2 answered
+	bool  monitorWanted = false;  // yes, and the main loop has not opened it yet
 	float titleTime = 0.0f;       // seconds the title has shown; a key during the reveal skips to the menu
 	float titleLeave = -1.0f;     // >= 0 while the title gives way to play
 	int   titleCursor = 0;

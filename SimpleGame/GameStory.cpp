@@ -57,6 +57,16 @@ namespace
 	const Vec3 kMapInk(0.27f, 0.24f, 0.21f);      // her pencil
 	const Vec3 kMapNoteInk(0.20f, 0.24f, 0.42f);  // the blue-black she wrote the notes in
 
+	// Hayul's own sheet, past where her grandmother's road gives out: the story's places, named once she has been.
+	const char* kHayulNames[HAYUL_SITE_COUNT] =
+	{
+		"할머니 지도는 여기까지", "송전탑 능선", "부모님", "큰 나무 · 부모님의 집",
+		"철물점", "급수탑", "여울의 꽃밭", "옛 절터", "도현 아저씨의 아내",
+	};
+	const Vec3 kHayulInk(0.30f, 0.28f, 0.27f);
+	const float kHayulReach = 14.0f;   // close enough to the pylon or Dohyeon's wife to have been there
+	const float kSheetRise = 0.7f;     // seconds her sheet takes to come up under her grandmother's
+
 	struct MemoText
 	{
 		const char* title;
@@ -192,9 +202,9 @@ void Game::UpdateStory(float dt)
 	UpdateNarration(dt);
 
 	// A beat never opens in the middle of a fight; it waits until the road has been quiet a moment. One that
-	// follows the beat before it opens as soon as that one closes.
+	// follows the beat before it opens as soon as that one closes. None cuts into Hayul taping on her own sheet.
 	storyCalm = (deathTimer < 0.0f && StoryCalm()) ? storyCalm + dt : 0.0f;
-	if (storyQueue.empty() || DialogOpen()) return;
+	if (storyQueue.empty() || DialogOpen() || sheetTaping >= 0.0f) return;
 	if (storyCalm < kStoryCalm && !storyQueue.front().follows) return;
 
 	StoryBeat beat = storyQueue.front();
@@ -344,7 +354,7 @@ void Game::MarkMemo(int memo)
 		mapUnread = true;
 		return;
 	}
-	if (DialogOpen())
+	if (DialogOpen() || sheetTaping >= 0.0f)
 	{
 		beat.follows = true;
 		storyQueue.insert(storyQueue.begin(), beat);
@@ -670,6 +680,14 @@ void Game::DrawMemoMap()
 	x += memoMapLeft ? -away : away;
 	renderer->DrawPanelPx(x + 7.0f, y + 9.0f, w, h, UI_SHADOW, Vec3(0.0f, 0.0f, 0.0f), 0.35f * shown);
 	DrawGrandmaMap(x, y, w, h, true, memoMap);
+
+	// The lone tree's note put away, Hayul's own sheet comes up from below and is taped over the foot of hers.
+	if (memoMap != MEMO_TREE || !HayulMapStarted()) return;
+	float up = sheetTaping >= 0.0f ? SmoothStep(0.0f, kSheetRise, sheetTaping) : 1.0f;
+	float rest = y + h * 0.82f;
+	float hy = rest + (1.0f - up) * ((float)renderer->GetHeight() - rest + 20.0f);
+	renderer->DrawPanelPx(x + 7.0f, hy + 9.0f, w, h, UI_SHADOW, Vec3(0.0f, 0.0f, 0.0f), 0.35f * shown);
+	DrawHayulMap(x, hy, w, h);
 }
 
 void Game::DrawGrandmaMap(float x, float y, float w, float h, bool notes, int focus)
@@ -750,6 +768,169 @@ void Game::DrawGrandmaMap(float x, float y, float w, float h, bool notes, int fo
 	}
 }
 
+void Game::UpdateHayulMap()
+{
+	// Sent somewhere by the goal, or by someone pointing, it is marked; once she has been there, it is drawn.
+	int want[HAYUL_SITE_COUNT] = {};
+	bool byRidge = DistXZ(player->Position(), routeMap.Sites().ridge) < kHayulReach;
+	want[HAYUL_RIDGE] = (ridgeClimbed || byRidge) ? 2 : (guide == GUIDE_RIDGE ? 1 : 0);
+	want[HAYUL_PARENTS] = parentsFound ? 2 : 0;
+	want[HAYUL_ROOT] = rootReached ? 2 : (guide == GUIDE_ROOT ? 1 : 0);
+	int need = guide == GUIDE_HOME ? NextHomeNeed() : -1;
+	for (int i = 0; i < PLACE_COUNT; ++i)
+	{
+		bool sent = i == need || (i == PLACE_GARDEN && yeoulGardenTold);
+		want[HAYUL_PLACE + i] = placeSeen[i] ? 2 : (sent ? 1 : 0);
+	}
+	bool byWife = DistXZ(player->Position(), routeMap.Sites().wife) < kHayulReach;
+	want[HAYUL_WIFE] = (wifeDreamSeen || wifeStage >= 2 || (wifeStage >= 1 && byWife)) ? 2 : (wifeStage >= 1 ? 1 : 0);
+
+	// Kept from the first, but her sheet only comes out once the lone tree's note is put away.
+	for (int i = HAYUL_RIDGE; i < HAYUL_SITE_COUNT; ++i)
+	{
+		if (want[i] <= hayulSite[i]) continue;
+		hayulSite[i] = want[i];
+		if (HayulMapStarted()) hayulUnread = true;
+	}
+}
+
+bool Game::HayulMapStarted() const
+{
+	return hayulSite[HAYUL_LONE_TREE] == 2;
+}
+
+void Game::TapeHayulSheet()
+{
+	hayulSite[HAYUL_LONE_TREE] = 2;
+	hayulUnread = true;
+	sheetTaping = 0.0f;
+	audio.Play(SND_PAPER);
+}
+
+bool Game::HayulSheetFirst() const
+{
+	if (level != LEVEL_ROUTE || !HayulMapStarted()) return false;
+	const Vec3& at = player->Position();
+	return at.z > kOldTreeZ || at.x < kMapX0 || at.x > kMapX1;
+}
+
+Vec3 Game::HayulSitePos(int site) const
+{
+	const StorySites& s = routeMap.Sites();
+	switch (site)
+	{
+	case HAYUL_LONE_TREE: return OldTreePos();
+	case HAYUL_RIDGE:     return s.ridge;
+	case HAYUL_PARENTS:   return s.parents;
+	case HAYUL_ROOT:      return s.root;
+	case HAYUL_WIFE:      return s.wife;
+	default:              return s.place[site - HAYUL_PLACE];
+	}
+}
+
+void Game::ShowMapSheet(int sheet)
+{
+	mapSheet = sheet;
+	if (sheet == 1) hayulUnread = false;
+}
+
+int Game::JournalSheet() const
+{
+	int first = HayulSheetFirst() ? 1 : 0;
+	return journalPage == 2 ? 1 - first : first;
+}
+
+void Game::DrawHayulMap(float x, float y, float w, float h)
+{
+	// The sheet covers every one of the world's places from the start, so nothing moves as more are drawn; the
+	// same scale both ways, grown to the sheet's shape, with the lone tree at the top where it hangs from hers.
+	HayulMapParams params;
+	params.x0 = params.z0 = 1e9f;
+	params.x1 = params.z1 = -1e9f;
+	for (int i = 0; i < HAYUL_SITE_COUNT; ++i)
+	{
+		Vec3 at = HayulSitePos(i);
+		params.sites[i] = at;
+		params.state[i] = hayulSite[i];
+		params.x0 = Minf(params.x0, at.x);
+		params.x1 = Maxf(params.x1, at.x);
+		params.z0 = Minf(params.z0, at.z);
+		params.z1 = Maxf(params.z1, at.z);
+	}
+	params.x0 -= 70.0f;
+	params.x1 += 70.0f;
+	params.z0 -= 50.0f;
+	params.z1 += 70.0f;
+	float wide = params.x1 - params.x0;
+	float deep = params.z1 - params.z0;
+	float aspect = w / h;
+	if (wide < deep * aspect)
+	{
+		float grow = deep * aspect - wide;
+		params.x0 -= grow * 0.5f;
+		params.x1 += grow * 0.5f;
+	}
+	else
+	{
+		params.z1 = params.z0 + wide / aspect;
+	}
+	params.player = player->Position();
+	params.playerShown = level == LEVEL_ROUTE;
+	renderer->DrawHayulMap(x, y, w, h, params);
+
+	if (w < 300.0f) return;
+
+	float k = h / 640.0f;
+	float left = x + 10.0f;
+	float right = x + w - 10.0f;
+	for (int i = 0; i < HAYUL_SITE_COUNT; ++i)
+	{
+		if (hayulSite[i] == 0) continue;
+		float ax = x + (params.sites[i].x - params.x0) / (params.x1 - params.x0) * w;
+		float ay = y + (params.sites[i].z - params.z0) / (params.z1 - params.z0) * h;
+		if (hayulSite[i] == 1)
+		{
+			renderer->DrawTexts((int)(ax + 15.0f * k), (int)(ay - 26.0f * k), "?", kHayulInk, true);
+			continue;
+		}
+		const char* name = kHayulNames[i];
+		float tw = (float)renderer->TextWidth(name, false);
+		float tx = i == HAYUL_LONE_TREE ? ax + 24.0f * k : ax - tw * 0.5f;
+		float ty = i == HAYUL_LONE_TREE ? ay - 14.0f * k : ay + 15.0f * k;
+		renderer->DrawTexts((int)Clampf(tx, left, right - tw), (int)ty, name, kHayulInk, false);
+	}
+}
+
+void Game::DrawHayulList(int x, int y, int maxWidth)
+{
+	char way[64];
+	char line[160];
+	renderer->DrawTexts(x, y, "가야 할 곳", Vec3(0.92f, 0.84f, 0.62f), false);
+	y += 24;
+	bool any = false;
+	for (int i = HAYUL_RIDGE; i < HAYUL_SITE_COUNT; ++i)
+	{
+		if (hayulSite[i] != 1) continue;
+		any = true;
+		WayTo(HayulSitePos(i), way, sizeof(way));
+		sprintf_s(line, sizeof(line), "%s  (%s)", kHayulNames[i], way);
+		y += 20 * DrawWrapped(x + 16, y, line, maxWidth - 16, kHudInk);
+	}
+	if (!any) y += 20 * DrawWrapped(x + 16, y, "지금은 없다.", maxWidth - 16, kHudDim);
+
+	y += 16;
+	renderer->DrawTexts(x, y, "가 본 곳", Vec3(0.92f, 0.84f, 0.62f), false);
+	y += 24;
+	any = false;
+	for (int i = HAYUL_RIDGE; i < HAYUL_SITE_COUNT; ++i)
+	{
+		if (hayulSite[i] != 2) continue;
+		any = true;
+		y += 20 * DrawWrapped(x + 16, y, kHayulNames[i], maxWidth - 16, kHudInk);
+	}
+	if (!any) DrawWrapped(x + 16, y, "아직 없다.", maxWidth - 16, kHudDim);
+}
+
 void Game::DrawMapPanel()
 {
 	if (!mapOpen) return;
@@ -768,14 +949,25 @@ void Game::DrawMapPanel()
 	float px = (float)w * 0.5f - pw * 0.5f;
 	float py = top + ((float)h - top - bottom - ph) * 0.5f;
 	renderer->DrawPanelPx(px + 7.0f, py + 9.0f, pw, ph, UI_SHADOW, Vec3(0.0f, 0.0f, 0.0f), 0.35f);
-	DrawGrandmaMap(px, py, pw, ph, true);
 
-	int read = 0;
-	for (int i = 0; i < MEMO_COUNT; ++i) read += memoSeen[i] ? 1 : 0;
+	bool hers = mapSheet == 0 || !HayulMapStarted();
 	char buf[64];
-	sprintf_s(buf, sizeof(buf), "읽은 메모 %d / %d", read, (int)MEMO_COUNT);
-	renderer->DrawTexts((int)px, (int)py - 14, "할머니의 지도", kHudInk, true);
+	if (hers)
+	{
+		DrawGrandmaMap(px, py, pw, ph, true);
+		int read = 0;
+		for (int i = 0; i < MEMO_COUNT; ++i) read += memoSeen[i] ? 1 : 0;
+		sprintf_s(buf, sizeof(buf), "읽은 메모 %d / %d", read, (int)MEMO_COUNT);
+	}
+	else
+	{
+		DrawHayulMap(px, py, pw, ph);
+		int been = 0;
+		for (int i = HAYUL_RIDGE; i < HAYUL_SITE_COUNT; ++i) been += hayulSite[i] == 2 ? 1 : 0;
+		sprintf_s(buf, sizeof(buf), "가 본 곳 %d / %d", been, HAYUL_SITE_COUNT - 1);
+	}
+	renderer->DrawTexts((int)px, (int)py - 14, hers ? "할머니의 지도" : "하율의 지도", kHudInk, true);
 	renderer->DrawTexts((int)(px + pw) - renderer->TextWidth(buf, false), (int)py - 14, buf, kHudDim, false);
-	const KeyHint help[] = { { "[M] 닫기", 'm' } };
-	DrawKeyHints((int)px, (int)(py + ph) + 28, help, 1, kHudAccent);
+	const KeyHint help[] = { { "[M] 닫기", 'm' }, { hers ? "[Tab] 하율의 지도" : "[Tab] 할머니의 지도", '\t' } };
+	DrawKeyHints((int)px, (int)(py + ph) + 28, help, HayulMapStarted() ? 2 : 1, kHudAccent);
 }

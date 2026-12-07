@@ -422,6 +422,8 @@ bool Game::SaveToSlot(int slot)
 	WriteBools(file, "placeSeen", placeSeen, PLACE_COUNT);
 	fprintf(file, "riceRecalled=%d\nyeoulGardenTold=%d\nyeoulGardenThanked=%d\nwifeStage=%d\nwifeDreamSeen=%d\n", riceRecalled ? 1 : 0,
 			yeoulGardenTold ? 1 : 0, yeoulGardenThanked ? 1 : 0, wifeStage, wifeDreamSeen ? 1 : 0);
+	WriteInts(file, "hayulMap", hayulSite, HAYUL_SITE_COUNT);
+	fprintf(file, "hayulUnread=%d\n", hayulUnread ? 1 : 0);
 
 	fprintf(file, "timeOfDay=%.9g\nseason=%d\nseasonDay=%d\nweather=%d\nweatherTimer=%.9g\n", timeOfDay, season, seasonDay, weather, weatherTimer);
 	fprintf(file, "snowCover=%.9g\nwetness=%.9g\nforecast=%d\n", snowCover, wetness, forecast);
@@ -546,6 +548,12 @@ bool Game::LoadFromSlot(int slot)
 	yeoulGardenThanked = FieldBool(f, "yeoulGardenThanked");
 	wifeStage = FieldInt(f, "wifeStage", 0, 0, 3);
 	wifeDreamSeen = FieldBool(f, "wifeDreamSeen");
+	// Saves from before her own map (12-07) have none: the next frame marks and draws what the story has reached.
+	FieldInts(f, "hayulMap", hayulSite, HAYUL_SITE_COUNT);
+	for (int i = 0; i < HAYUL_SITE_COUNT; ++i) hayulSite[i] = hayulSite[i] < 0 ? 0 : (hayulSite[i] > 2 ? 2 : hayulSite[i]);
+	hayulUnread = FieldBool(f, "hayulUnread");
+	if (memoSeen[MEMO_TREE] && hayulSite[HAYUL_LONE_TREE] == 0) hayulSite[HAYUL_LONE_TREE] = 2;
+	sheetTaping = -1.0f;
 	yeoulTimer = 0.0f;
 	RefreshHomeLooks();
 

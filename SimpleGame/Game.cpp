@@ -64,7 +64,8 @@ void Game::Update(float dt, const bool* keys)
 		// The village behind the title already breathes under the film; its name waits for the film to end.
 		UpdateCinema(dt);
 		UpdateTitle(dt);
-		if (CinemaPlaying()) titleTime = 0.0f;
+		if (!CinemaShown() && monitorAsk == 0) monitorAsk = 1;
+		if (CinemaPlaying() || monitorAsk == 1) titleTime = 0.0f;
 		return;
 	}
 
@@ -248,6 +249,12 @@ void Game::OnKeyDown(unsigned char key)
 		return;
 	}
 
+	if (onTitle && monitorAsk == 1)
+	{
+		HandleMonitorAskKey(key);
+		return;
+	}
+
 	if (optionsOpen)
 	{
 		HandleOptionsKey(key);
@@ -308,6 +315,7 @@ void Game::OnKeyDown(unsigned char key)
 		{
 			mapOpen = true;
 			mapUnread = false;
+			ShowMapSheet(HayulSheetFirst() ? 1 : 0);
 		}
 		return;
 	}
@@ -500,7 +508,10 @@ void Game::Render()
 		return;
 	}
 	if (onTitle)
+	{
 		DrawTitleScreen();
+		DrawMonitorAsk();
+	}
 	else if (level == LEVEL_VILLAGE)
 		DrawVillageHud();
 	else

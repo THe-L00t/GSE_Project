@@ -149,3 +149,42 @@ void Game::DrawTitleScreen()
 	int helpWidth = KeyHintsWidth(help, 3);
 	DrawKeyHints(w / 2 - helpWidth / 2, h - 32, help, 3, kHudDim, menu);
 }
+
+bool Game::TakeMonitorRequest()
+{
+	bool wanted = monitorWanted;
+	monitorWanted = false;
+	return wanted;
+}
+
+void Game::HandleMonitorAskKey(unsigned char key)
+{
+	bool yes = key == 'y' || key == '\r' || key == 'e';
+	bool no = key == 'n' || key == 27;
+	if (!yes && !no) return;
+	monitorAsk = 2;
+	monitorWanted = yes;
+	audio.Play(yes ? SND_UI_CONFIRM : SND_UI_MOVE);
+}
+
+void Game::DrawMonitorAsk()
+{
+	if (monitorAsk != 1 || CinemaShown()) return;
+
+	// Asked once the film is over, before the name gathers, so the browser never comes up over the game unasked.
+	const int w = renderer->GetWidth();
+	const int h = renderer->GetHeight();
+	HoldClicks();
+	float pw = 460.0f, ph = 150.0f;
+	float px = (float)w * 0.5f - pw * 0.5f;
+	float py = (float)h * 0.5f - ph * 0.5f;
+	renderer->DrawPanelPx(px, py, pw, ph, UI_WINDOW, Vec3(0.11f, 0.10f, 0.09f), 0.95f);
+
+	const char* question = "상태 모니터 창을 띄울까요?";
+	const char* note = "브라우저에 열립니다. 나중에 F3 으로도 켤 수 있습니다.";
+	renderer->DrawTexts(w / 2 - renderer->TextWidth(question, true) / 2, (int)py + 50, question, kHudInk, true);
+	renderer->DrawTexts(w / 2 - renderer->TextWidth(note, false) / 2, (int)py + 80, note, kHudDim, false);
+	const KeyHint answers[] = { { "[Y] 예", 'y' }, { "[N] 아니오", 'n' } };
+	int answersWidth = KeyHintsWidth(answers, 2);
+	DrawKeyHints(w / 2 - answersWidth / 2, (int)(py + ph) - 22, answers, 2, kHudAccent);
+}

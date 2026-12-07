@@ -18,8 +18,12 @@ but WITHOUT ANY WARRANTY.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
+#include <shellapi.h>
+#pragma comment(lib, "shell32.lib")
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
+#define GLFW_EXPOSE_NATIVE_WIN32
+#include <GLFW/glfw3native.h>
 
 #include "Renderer.h"
 #include "Game.h"
@@ -39,6 +43,9 @@ DebugMonitor g_Monitor;
 
 const int    kMonitorPort = 8080;
 const double kSpikeMs = 33.4;
+const double kReclaimMs = 5000.0;   // after opening the monitor page, how long the game takes the front back from it
+
+double g_ReclaimUntil = 0.0;
 
 bool   g_Keys[256] = { false };
 double g_PrevTime = 0.0;
@@ -120,6 +127,10 @@ void RenderScene(void)
 	}
 }
 
+static bool StartMonitor();
+static void OpenMonitorPage();
+static void ReclaimFront();
+
 void Idle(void)
 {
 	double now = NowMs();
@@ -141,6 +152,8 @@ void Idle(void)
 			return;
 		}
 		g_Monitor.Poll([]() { return g_Game->MonitorJson(); });
+		if (g_Game->TakeMonitorRequest() && (g_Monitor.IsRunning() || StartMonitor())) OpenMonitorPage();
+		ReclaimFront();
 	}
 }
 
@@ -224,6 +237,43 @@ static unsigned char SpecialToKey(int key)
 	}
 }
 
+static bool StartMonitor()
+{
+	if (g_Monitor.Start(kMonitorPort))
+	{
+		std::cout << "Monitor on: http://localhost:" << kMonitorPort << "\n";
+		return true;
+	}
+	std::cout << "Monitor could not listen on port " << kMonitorPort << "\n";
+	return false;
+}
+
+// The page opens in the default browser, which comes up in front whatever it is asked; for a few seconds the
+// game takes the front back each time the browser does.
+static void OpenMonitorPage()
+{
+	wchar_t url[64];
+	swprintf_s(url, L"http://localhost:%d", kMonitorPort);
+	ShellExecuteW(NULL, L"open", url, NULL, NULL, SW_SHOWNOACTIVATE);
+	g_ReclaimUntil = NowMs() + kReclaimMs;
+}
+
+static void ReclaimFront()
+{
+	if (NowMs() > g_ReclaimUntil) return;
+	HWND mine = glfwGetWin32Window(g_Window);
+	HWND front = GetForegroundWindow();
+	if (front == NULL || front == mine) return;
+
+	// Windows lets a window take the front only from the thread that holds it, so borrow that thread's input.
+	DWORD theirs = GetWindowThreadProcessId(front, NULL);
+	DWORD ours = GetCurrentThreadId();
+	AttachThreadInput(ours, theirs, TRUE);
+	BringWindowToTop(mine);
+	SetForegroundWindow(mine);
+	AttachThreadInput(ours, theirs, FALSE);
+}
+
 static void ToggleMonitor()
 {
 	if (g_Monitor.IsRunning())
@@ -231,14 +281,7 @@ static void ToggleMonitor()
 		g_Monitor.Stop();
 		std::cout << "Monitor off\n";
 	}
-	else if (g_Monitor.Start(kMonitorPort))
-	{
-		std::cout << "Monitor on: http://localhost:" << kMonitorPort << "\n";
-	}
-	else
-	{
-		std::cout << "Monitor could not listen on port " << kMonitorPort << "\n";
-	}
+	else if (StartMonitor()) OpenMonitorPage();
 }
 
 void SpecialKeyInput(int key)
@@ -350,7 +393,7 @@ int main(int argc, char **argv)
 	std::cout << " T             : toggle fast time of day\n";
 	std::cout << " F2            : skip to Route 32\n";
 	std::cout << " F5            : on the road, jump to the next story place (demo)\n";
-	std::cout << " F3            : toggle state monitor (browser)\n";
+	std::cout << " F3            : state monitor (browser) on/off; asked once after the opening film\n";
 	std::cout << " F4            : graphics options\n";
 	std::cout << " wheel drag    : zoom toward the player\n";
 	std::cout << " ESC           : menu (save, load, options, quit)\n\n";

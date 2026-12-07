@@ -41,6 +41,7 @@ namespace
 	const Vec3  kEmberColor(1.00f, 0.55f, 0.22f);
 	const float kTrailStep = 0.25f;       // ground the deer covers between two motes of its trail
 	const Vec3  kDeerLight(1.00f, 0.85f, 0.50f);
+	const float kSheetHold = 1.8f;        // seconds her taped-on sheet is shown before both are put away
 }
 
 void Game::UpdateScreenFx(float dt)
@@ -57,9 +58,17 @@ void Game::UpdateScreenFx(float dt)
 	bool recallDialog = DialogOpen() && (dialogSpeaker == "하율" || dialogSpeaker == "기억 속 할머니");
 	bool recallSaid = said == "하율" || said == "기억 속 할머니";
 	float recall = recallDialog ? 1.0f : (recallSaid ? 0.3f : 0.0f);
-	screenFx.memo = Approach(screenFx.memo, (memo || mapOpen) ? 1.0f : 0.0f, mapOpen ? 3.0f : 2.5f, dt);
+	// The lone tree's note put away, her map stays up a moment while Hayul tapes her own sheet under it.
+	if (memoMap == MEMO_TREE && !memo && !HayulMapStarted()) TapeHayulSheet();
+	if (sheetTaping >= 0.0f)
+	{
+		sheetTaping += dt;
+		if (sheetTaping > kSheetHold || mapOpen) sheetTaping = -1.0f;
+	}
+	bool taping = sheetTaping >= 0.0f;
+	screenFx.memo = Approach(screenFx.memo, (memo || mapOpen || taping) ? 1.0f : 0.0f, mapOpen ? 3.0f : 2.5f, dt);
 	// The eases close in on zero without reaching it, so each lets go once it is too faint to see.
-	if (mapOpen || (!memo && screenFx.memo < 0.01f)) memoMap = -1;
+	if (mapOpen || (!memo && !taping && screenFx.memo < 0.01f)) memoMap = -1;
 	screenFx.recall = Approach(screenFx.recall, recall, recall > screenFx.recall ? 1.6f : 2.4f, dt);
 
 	// The place a note speaks of is ringed while the note is open, or waiting to open, and lets go once it closes.
