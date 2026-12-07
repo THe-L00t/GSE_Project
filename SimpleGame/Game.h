@@ -303,6 +303,8 @@ public:
 	void SkipToNextSite();
 
 	bool WantsQuit() const { return quit; }
+	// Asked once the opening film is over: the main loop opens the state monitor page if the answer was yes.
+	bool TakeMonitorRequest();
 
 	// GameMonitor.cpp: a read-only snapshot for the browser monitor
 	std::string MonitorJson() const;
@@ -517,6 +519,8 @@ private:
 	void UpdateTitle(float dt);
 	void HandleTitleKey(unsigned char key);
 	void DrawTitleScreen();
+	void HandleMonitorAskKey(unsigned char key);
+	void DrawMonitorAsk();
 	float TitleMist() const;   // [0,1] the extra mist the title shows the village through, lifting as play begins
 
 	// GameCinema.cpp: the opening film, the dawn the spores first crossed into the village, before the title
@@ -818,6 +822,8 @@ private:
 	bool  quit = false;
 
 	bool  onTitle = true;         // the title screen, before play has begun
+	int   monitorAsk = 0;         // 0 not yet asked, 1 asking whether to open the state monitor, 2 answered
+	bool  monitorWanted = false;  // yes, and the main loop has not opened it yet
 	float titleTime = 0.0f;       // seconds the title has shown; a key during the reveal skips to the menu
 	float titleLeave = -1.0f;     // >= 0 while the title gives way to play
 	int   titleCursor = 0;

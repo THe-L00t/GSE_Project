@@ -107,6 +107,7 @@ void Game::OnMouseDown(int button)
 	// While the name is still gathering, a click hurries it to the menu, as a key does.
 	if (onTitle)
 	{
+		if (monitorAsk == 1) return;
 		if (!slotOpen && !optionsOpen) HandleTitleKey(0);
 		return;
 	}
