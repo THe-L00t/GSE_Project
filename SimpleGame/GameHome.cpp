@@ -1199,26 +1199,32 @@ void Game::SkipToNextSite()
 	const StorySites& s = routeMap.Sites();
 	const Vec3& pos = player->Position();
 	const Vec3 wallSpot = TownWallPos() + Vec3(1.4f, 0.0f, 0.2f);   // east of the chalk, so Hayul does not stand over it
+	const Vec3 treeSpot = OldTreePos() + kFront * 7.0f;              // on the road, the tree in view: its note and her sheet follow
 	const Vec3 ridgeSpot = s.ridge + kFront * 3.0f;
 	const Vec3 parentsSpot = s.parents + s.toTown * 6.0f;
 	if (townReached && DistXZ(pos, wallSpot) < 4.0f) townWallRead = true;
+	if (!memoSeen[MEMO_TREE] && DistXZ(pos, treeSpot) < 4.0f)
+	{
+		memoSeen[MEMO_TREE] = true;
+		if (!HayulMapStarted()) TapeHayulSheet();
+	}
 	if (DistXZ(pos, ridgeSpot) < 4.0f) ridgeClimbed = true;
 	if (DistXZ(pos, parentsSpot) < 4.0f) parentsFound = true;
 	const Vec3 yeoulSpot = YeoulEdgeSpot() + s.toTown * 8.0f;
 	if (yeoulStage == 0 && DistXZ(pos, yeoulSpot) < 4.0f) yeoulStage = 1;
 
 	// The tree is reached inside its clear air, in front of the home, where the long sleep will end from then on.
-	const Vec3 spots[6] = { TownGatePos() + Vec3(0.0f, 0.0f, 4.0f), wallSpot, ridgeSpot, yeoulSpot, parentsSpot, HomeSpotFront(HOME_SHELTER) + kFront * 0.8f };
-	const char* names[6] = { "은행나무 읍내 입구로", "학교 담벼락으로", "송전탑 능선으로", "잠든 도시 가장자리, 여울에게로", "부모님 자리로", "큰 나무 밑, 부모님이 짓다 만 집 앞으로" };
-	int next = !townReached ? 0 : !townWallRead ? 1 : !ridgeClimbed ? 2 : (yeoulStage == 0 && !parentsFound) ? 3 : !parentsFound ? 4 : !rootReached ? 5 : 6;
-	if (next >= 6)
+	const Vec3 spots[7] = { TownGatePos() + Vec3(0.0f, 0.0f, 4.0f), wallSpot, treeSpot, ridgeSpot, yeoulSpot, parentsSpot, HomeSpotFront(HOME_SHELTER) + kFront * 0.8f };
+	const char* names[7] = { "은행나무 읍내 입구로", "학교 담벼락으로", "남쪽 끝의 나무로", "송전탑 능선으로", "잠든 도시 가장자리, 여울에게로", "부모님 자리로", "큰 나무 밑, 부모님이 짓다 만 집 앞으로" };
+	int next = !townReached ? 0 : !townWallRead ? 1 : !memoSeen[MEMO_TREE] ? 2 : !ridgeClimbed ? 3 : (yeoulStage == 0 && !parentsFound) ? 4 : !parentsFound ? 5 : !rootReached ? 6 : 7;
+	if (next >= 7)
 	{
 		// Past the tree: the city's four places in turn and back home, then Dohyeon's wife too once he has asked.
 		const char* placeNames[PLACE_COUNT + 2] = { "철물점으로", "급수탑으로", "여울의 꽃밭으로", "옛 절터로", "큰 나무 밑 집 앞으로", "도현 아저씨의 아내에게로" };
 		int count = wifeStage >= 1 ? PLACE_COUNT + 2 : PLACE_COUNT + 1;
 		int i = f5Place % count;
 		f5Place = i + 1;
-		Vec3 at = i < PLACE_COUNT ? s.place[i] + Vec3(0.0f, 0.0f, 7.5f) : (i == PLACE_COUNT ? spots[5] : s.wife + Vec3(1.2f, 0.0f, 1.6f));
+		Vec3 at = i < PLACE_COUNT ? s.place[i] + Vec3(0.0f, 0.0f, 7.5f) : (i == PLACE_COUNT ? spots[6] : s.wife + Vec3(1.2f, 0.0f, 1.6f));
 		if (i == PLACE_HARDWARE) at = s.place[i] + Vec3(-0.7f, 0.0f, 4.6f);   // past the husks waiting at its door
 		// Home, the demo tops up what building takes, as F2 packs the bag the village would have given.
 		if (i == PLACE_COUNT)
