@@ -24,6 +24,7 @@
 | 3 | "목표가 되면 위치만 표시하고, 도착해야 지도에 그려지게" | 목표가 되면 점선 동그라미·×·「?」, 도착하면 그림과 이름. 표시는 세이브에 남음. 새 표시 때 HUD 알림 | `GameStory.cpp` `UpdateHayulMap`, `GameSave.cpp` `hayulMap`·`hayulUnread`, `GameRoute.cpp` |
 | 4 | "이미 있는건 덧그리지 말자" | 할머니 지도는 손대지 않음. 하율의 지도는 남쪽 끝 나무에서 시작 | — |
 | 5 | 추천안 "그렇게 해줘" | M: 할머니 지도 밖이면 하율의 지도가 먼저, Tab 으로 넘김. 도감(B) Tab: 유물 → 먼저 지도 → 다른 지도. 도감의 하율 지도 쪽엔 가야 할 곳(방향·거리)·가 본 곳 목록. 메모 옆 지도는 그대로 | `Game.cpp`, `GameSurvival.cpp` `HandleMenuKey`·`DrawJournalPanel`, `GameStory.cpp` `DrawMapPanel`·`DrawHayulList` |
+| 6 | "국도 벗어나면서 할머니의 기억은 ... 뜨고 난 뒤에는 바로 종이 덧데서 보이도록" | 하율의 지도는 남쪽 끝 나무 메모를 닫은 뒤에 생긴다(전엔 첫 목표 표시 때). 닫는 순간 메모 옆 할머니 지도 아래로 하율의 종이가 올라와 테이프로 붙는다. 나무를 거치지 않으면 붙지 않는다. 나무 메모를 읽은 세이브는 불러올 때 붙은 상태 | `GameFx.cpp` `UpdateScreenFx`, `GameStory.cpp` `TapeHayulSheet`·`DrawMemoMap`, `GameSave.cpp` |
 
 ### v0.13 (2026-12-01) — 오프닝 시네마 「물안개가 걷히던 새벽」
 
