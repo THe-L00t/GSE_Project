@@ -1,0 +1,201 @@
+{
+ "world": {
+  "level": "VILLAGE",
+  "day": 1,
+  "clock": "06:28",
+  "timeOfDay": 0.27,
+  "timeScale": 1.0,
+  "time": 12.3,
+  "tick": 0,
+  "sporeExposure": 0.05,
+  "tutorial": "WAKE",
+  "guide": "TAKE_PIPE",
+  "chunk": [
+   0,
+   0
+  ],
+  "paused": false
+ },
+ "weather": {
+  "season": "SPRING",
+  "seasonDay": 1,
+  "weather": "CLEAR",
+  "next": 60,
+  "forecast": "",
+  "rain": 0.0,
+  "snow": 0.0,
+  "wind": 0.0,
+  "snowCover": 0.0,
+  "wetness": 0.0
+ },
+ "story": {
+  "root": [
+   0,
+   0
+  ],
+  "ridge": [
+   0,
+   0
+  ],
+  "parents": [
+   0,
+   0
+  ],
+  "wallRead": false,
+  "ridgeClimbed": false,
+  "cityEntered": false,
+  "parentsFound": false,
+  "rootReached": false,
+  "homeBuilt": 0,
+  "settled": false,
+  "yeoulStage": 0,
+  "yeoul": [
+   0.0,
+   0.0
+  ]
+ },
+ "places": [
+  {
+   "pos": [
+    0,
+    0
+   ],
+   "seen": false,
+   "key": 0
+  },
+  {
+   "pos": [
+    0,
+    0
+   ],
+   "seen": false,
+   "key": 0
+  },
+  {
+   "pos": [
+    0,
+    0
+   ],
+   "seen": false,
+   "key": 0
+  },
+  {
+   "pos": [
+    0,
+    0
+   ],
+   "seen": false,
+   "key": 0
+  }
+ ],
+ "wife": {
+  "pos": [
+   0,
+   0
+  ],
+  "stage": 0
+ },
+ "dialog": {
+  "open": false,
+  "speaker": "",
+  "line": 0,
+  "lines": 0,
+  "queued": 0,
+  "narration": 0,
+  "text": "",
+  "said": ""
+ },
+ "perf": {
+  "fps": 240.0,
+  "lowFps": 208.6,
+  "worstMs": 5.0,
+  "updateMs": 0.02,
+  "renderMs": 0.14,
+  "gpuShadow": 0.17,
+  "gpuScene": 1.05,
+  "gpuPost": 0.19,
+  "gpuUi": 0.02,
+  "drawCalls": 75,
+  "spikes": 0
+ },
+ "player": {
+  "pos": [
+   -0.6,
+   0.0,
+   -4.4
+  ],
+  "health": 76.0,
+  "maxHealth": 76.0,
+  "level": 1,
+  "xp": 0,
+  "xpNext": 27,
+  "water": 60.0,
+  "food": 35.0,
+  "warmth": 100.0,
+  "warmthActive": false
+ },
+ "growth": {
+  "stats": [
+   3,
+   3,
+   3,
+   3
+  ],
+  "unspent": 0,
+  "attack": 10.6,
+  "cooldown": 0.55,
+  "insight": 0,
+  "sporeGuard": 1.0,
+  "relics": 0,
+  "kills": [
+   0,
+   0,
+   0
+  ],
+  "meals": 0,
+  "routeTime": 0
+ },
+ "bag": {
+  "used": 0,
+  "capacity": 8,
+  "water": 0,
+  "herb": 0,
+  "berries": 0,
+  "vegetable": 0,
+  "canned": 0,
+  "meat": 0,
+  "cooked": 0,
+  "scrap": 0,
+  "seed": 0,
+  "torch": -1,
+  "torchOn": false
+ },
+ "home": {
+  "built": [
+   false,
+   false,
+   false,
+   false
+  ],
+  "food": 0,
+  "foodGoal": 15,
+  "water": 0,
+  "waterGoal": 10,
+  "herb": 0,
+  "herbGoal": 5,
+  "scrap": 0,
+  "seed": 0,
+  "garden": 0,
+  "settled": false
+ },
+ "grandma": {
+  "state": "AWAKE",
+  "pos": [
+   0.4,
+   0.0,
+   -6.0
+  ]
+ },
+ "deer": null,
+ "enemies": []
+}

@@ -1,0 +1,321 @@
+{
+ "world": {
+  "level": "ROUTE",
+  "day": 1,
+  "clock": "14:45",
+  "timeOfDay": 0.615,
+  "timeScale": 1.0,
+  "time": 190.0,
+  "tick": 19873,
+  "sporeExposure": 0.0,
+  "tutorial": "DONE",
+  "guide": "HOME",
+  "chunk": [
+   -5,
+   29
+  ],
+  "paused": false
+ },
+ "weather": {
+  "season": "SPRING",
+  "seasonDay": 1,
+  "weather": "RAIN",
+  "next": 101,
+  "forecast": "RAIN",
+  "rain": 0.75,
+  "snow": 0.0,
+  "wind": 0.3,
+  "snowCover": 0.0,
+  "wetness": 0.7
+ },
+ "story": {
+  "root": [
+   -120,
+   672
+  ],
+  "ridge": [
+   24,
+   432
+  ],
+  "parents": [
+   -96,
+   600
+  ],
+  "wallRead": true,
+  "ridgeClimbed": true,
+  "cityEntered": true,
+  "parentsFound": true,
+  "rootReached": true,
+  "homeBuilt": 0,
+  "settled": false,
+  "yeoulStage": 4,
+  "yeoul": [
+   -96.7,
+   674.1
+  ]
+ },
+ "places": [
+  {
+   "pos": [
+    -192,
+    576
+   ],
+   "seen": false,
+   "key": 0
+  },
+  {
+   "pos": [
+    -24,
+    624
+   ],
+   "seen": false,
+   "key": 0
+  },
+  {
+   "pos": [
+    -216,
+    744
+   ],
+   "seen": false,
+   "key": 0
+  },
+  {
+   "pos": [
+    -48,
+    744
+   ],
+   "seen": false,
+   "key": 0
+  }
+ ],
+ "wife": {
+  "pos": [
+   -144,
+   816
+  ],
+  "stage": 0
+ },
+ "dialog": {
+  "open": false,
+  "speaker": "",
+  "line": 0,
+  "lines": 0,
+  "queued": 0,
+  "narration": 0,
+  "text": "",
+  "said": ""
+ },
+ "perf": {
+  "fps": 240.1,
+  "lowFps": 192.8,
+  "worstMs": 6.5,
+  "updateMs": 0.13,
+  "renderMs": 0.26,
+  "gpuShadow": 0.35,
+  "gpuScene": 0.86,
+  "gpuPost": 0.2,
+  "gpuUi": 0.04,
+  "drawCalls": 108,
+  "spikes": 0
+ },
+ "player": {
+  "pos": [
+   -112.22,
+   0.0,
+   688.26
+  ],
+  "health": 72.0,
+  "maxHealth": 76.0,
+  "level": 1,
+  "xp": 0,
+  "xpNext": 27,
+  "water": 39.0,
+  "food": 19.7,
+  "warmth": 100.0,
+  "warmthActive": false
+ },
+ "growth": {
+  "stats": [
+   3,
+   3,
+   3,
+   3
+  ],
+  "unspent": 0,
+  "attack": 10.6,
+  "cooldown": 0.55,
+  "insight": 2,
+  "sporeGuard": 0.77,
+  "relics": 1,
+  "kills": [
+   0,
+   0,
+   0
+  ],
+  "meals": 0,
+  "routeTime": 83
+ },
+ "bag": {
+  "used": 6,
+  "capacity": 8,
+  "water": 2,
+  "herb": 1,
+  "berries": 2,
+  "vegetable": 0,
+  "canned": 0,
+  "meat": 0,
+  "cooked": 0,
+  "scrap": 0,
+  "seed": 0,
+  "torch": 100,
+  "torchOn": false
+ },
+ "home": {
+  "built": [
+   false,
+   false,
+   false,
+   false
+  ],
+  "food": 0,
+  "foodGoal": 15,
+  "water": 0,
+  "waterGoal": 10,
+  "herb": 0,
+  "herbGoal": 5,
+  "scrap": 0,
+  "seed": 0,
+  "garden": 0,
+  "settled": false
+ },
+ "grandma": null,
+ "deer": null,
+ "enemies": [
+  {
+   "type": "허물",
+   "level": 1,
+   "state": "IDLE",
+   "health": 40.0,
+   "maxHealth": 40.0,
+   "provoked": false,
+   "distance": 652.0,
+   "pos": [
+    -2.32,
+    0.0,
+    45.6
+   ]
+  },
+  {
+   "type": "허물",
+   "level": 1,
+   "state": "IDLE",
+   "health": 40.0,
+   "maxHealth": 40.0,
+   "provoked": false,
+   "distance": 653.5,
+   "pos": [
+    -2.18,
+    0.0,
+    44.1
+   ]
+  },
+  {
+   "type": "허물",
+   "level": 1,
+   "state": "IDLE",
+   "health": 40.0,
+   "maxHealth": 40.0,
+   "provoked": false,
+   "distance": 655.0,
+   "pos": [
+    -2.06,
+    0.0,
+    42.6
+   ]
+  },
+  {
+   "type": "허물",
+   "level": 5,
+   "state": "IDLE",
+   "health": 80.0,
+   "maxHealth": 80.0,
+   "provoked": false,
+   "distance": 44.4,
+   "pos": [
+    -147.44,
+    0.0,
+    715.31
+   ]
+  },
+  {
+   "type": "포자 진드기",
+   "level": 5,
+   "state": "IDLE",
+   "health": 36.0,
+   "maxHealth": 36.0,
+   "provoked": false,
+   "distance": 45.7,
+   "pos": [
+    -145.86,
+    0.0,
+    719.2
+   ]
+  },
+  {
+   "type": "이끼 멧돼지",
+   "level": 5,
+   "state": "IDLE",
+   "health": 170.0,
+   "maxHealth": 170.0,
+   "provoked": false,
+   "distance": 44.0,
+   "pos": [
+    -144.41,
+    0.0,
+    718.34
+   ]
+  },
+  {
+   "type": "이끼 멧돼지",
+   "level": 5,
+   "state": "IDLE",
+   "health": 170.0,
+   "maxHealth": 170.0,
+   "provoked": false,
+   "distance": 43.6,
+   "pos": [
+    -146.09,
+    0.0,
+    715.69
+   ]
+  },
+  {
+   "type": "포자 진드기",
+   "level": 5,
+   "state": "IDLE",
+   "health": 36.0,
+   "maxHealth": 36.0,
+   "provoked": false,
+   "distance": 41.0,
+   "pos": [
+    -91.31,
+    0.0,
+    723.58
+   ]
+  },
+  {
+   "type": "이끼 멧돼지",
+   "level": 5,
+   "state": "IDLE",
+   "health": 170.0,
+   "maxHealth": 170.0,
+   "provoked": false,
+   "distance": 42.8,
+   "pos": [
+    -93.71,
+    0.0,
+    726.85
+   ]
+  }
+ ]
+}
