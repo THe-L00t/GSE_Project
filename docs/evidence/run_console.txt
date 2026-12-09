@@ -1,0 +1,209 @@
+ GLEW Version is 3.0
+ Shaders/SolidRect.vs, Shaders/SolidRect.fs shader compiled.
+Shaders/Lit.vs, Shaders/Lit.fs shader compiled.
+Shaders/Particle.vs, Shaders/Particle.fs shader compiled.
+Shaders/Overlay.vs, Shaders/Overlay.fs shader compiled.
+Shaders/Post.vs, Shaders/Post.fs shader compiled.
+Shaders/Post.vs, Shaders/Volume.fs shader compiled.
+Shaders/Lit.vs, Shaders/Shadow.fs shader compiled.
+Shaders/Lit.vs, Shaders/Outline.fs shader compiled.
+Shaders/Text.vs, Shaders/Text.fs shader compiled.
+Shaders/Overlay.vs, Shaders/Map.fs shader compiled.
+Shaders/Overlay.vs, Shaders/HayulMap.fs shader compiled.
+Shaders/Overlay.vs, Shaders/Movie.fs shader compiled.
+Font Fonts/NanumGothic-Regular.ttf loaded at 16px.
+Font Fonts/NanumGothic-Bold.ttf loaded at 22px.
+Font Fonts/NanumGothic-Bold.ttf loaded at 96px.
+Post: HDR target ready, MSAA x4
+Shadows: sun shadow map ready
+GPU: NVIDIA GeForce RTX 4070 Laptop GPU/PCIe/SSE2
+
+=== Mulangae Village - prototype ===
+ WASD / arrows : move
+ SPACE         : roll (dash)
+ E             : interact
+ T             : toggle fast time of day
+ F2            : skip to Route 32
+ F5            : on the road, jump to the next story place (demo)
+ F3            : state monitor (browser) on/off; asked once after the opening film
+ F4            : graphics options
+ wheel drag    : zoom toward the player
+ ESC           : menu (save, load, options, quit)
+
+Post: HDR target ready, MSAA x4
+Audio: 123 sound files, 14 of 14 music, 10 of 10 loops from Assets/Audio
+Ground: Blender layers loaded
+Models: 78 from Assets/Models, the rest from shape recipes (85 cached, 0 built), all in 1076 ms.
+FPS 167 | 1% low 69 | worst 123.9 ms | CPU update 1.36 draw 0.34 | GPU shadow 0.14 scene 0.98 post 0.19 ui 0.04 | calls 69 | spikes 0
+FPS 240 | 1% low 214 | worst 5.0 ms | CPU update 0.02 draw 0.24 | GPU shadow 0.22 scene 1.05 post 0.19 ui 0.04 | calls 74 | spikes 0
+FPS 240 | 1% low 215 | worst 4.8 ms | CPU update 0.02 draw 0.29 | GPU shadow 0.15 scene 0.98 post 0.19 ui 0.73 | calls 75 | spikes 0
+FPS 240 | 1% low 211 | worst 8.5 ms | CPU update 0.04 draw 0.15 | GPU shadow 0.31 scene 1.08 post 0.19 ui 0.05 | calls 74 | spikes 0
+FPS 240 | 1% low 201 | worst 5.0 ms | CPU update 0.02 draw 0.17 | GPU shadow 0.24 scene 1.07 post 0.19 ui 0.05 | calls 74 | spikes 0
+FPS 240 | 1% low 201 | worst 5.5 ms | CPU update 0.02 draw 0.12 | GPU shadow 0.20 scene 0.99 post 0.19 ui 0.05 | calls 74 | spikes 0
+Monitor on: http://localhost:8080
+Spike 360.1 ms (update 0.0, draw 0.2, swap 1.7)
+FPS 152 | 1% low 118 | worst 360.1 ms | CPU update 0.02 draw 0.15 | GPU shadow 0.14 scene 1.40 post 0.23 ui 0.02 | calls 73 | spikes 1
+FPS 240 | 1% low 203 | worst 7.7 ms | CPU update 0.02 draw 0.15 | GPU shadow 0.32 scene 1.13 post 0.19 ui 0.02 | calls 71 | spikes 0
+FPS 240 | 1% low 205 | worst 5.4 ms | CPU update 0.02 draw 0.17 | GPU shadow 0.23 scene 1.10 post 0.19 ui 0.02 | calls 71 | spikes 0
+FPS 240 | 1% low 222 | worst 4.7 ms | CPU update 0.02 draw 0.17 | GPU shadow 0.23 scene 1.08 post 0.19 ui 0.02 | calls 74 | spikes 0
+FPS 240 | 1% low 218 | worst 4.8 ms | CPU update 0.02 draw 0.14 | GPU shadow 0.20 scene 1.01 post 0.19 ui 0.02 | calls 75 | spikes 0
+FPS 240 | 1% low 209 | worst 5.0 ms | CPU update 0.02 draw 0.14 | GPU shadow 0.17 scene 1.05 post 0.19 ui 0.02 | calls 75 | spikes 0
+FPS 240 | 1% low 190 | worst 5.6 ms | CPU update 0.02 draw 0.17 | GPU shadow 0.18 scene 1.10 post 0.19 ui 0.02 | calls 75 | spikes 0
+FPS 240 | 1% low 196 | worst 5.5 ms | CPU update 0.02 draw 0.17 | GPU shadow 0.22 scene 1.09 post 0.20 ui 0.02 | calls 74 | spikes 0
+FPS 240 | 1% low 206 | worst 5.0 ms | CPU update 0.02 draw 0.13 | GPU shadow 0.31 scene 0.94 post 0.20 ui 0.03 | calls 78 | spikes 0
+FPS 240 | 1% low 200 | worst 5.2 ms | CPU update 0.09 draw 0.24 | GPU shadow 0.31 scene 0.94 post 0.21 ui 0.03 | calls 103 | spikes 0
+FPS 240 | 1% low 210 | worst 5.0 ms | CPU update 0.09 draw 0.24 | GPU shadow 0.33 scene 0.94 post 0.21 ui 0.03 | calls 103 | spikes 0
+FPS 240 | 1% low 221 | worst 4.8 ms | CPU update 0.08 draw 0.21 | GPU shadow 0.30 scene 0.96 post 0.21 ui 0.03 | calls 103 | spikes 0
+FPS 240 | 1% low 214 | worst 4.9 ms | CPU update 0.07 draw 0.19 | GPU shadow 0.32 scene 0.94 post 0.20 ui 0.03 | calls 103 | spikes 0
+FPS 240 | 1% low 214 | worst 5.6 ms | CPU update 0.09 draw 0.25 | GPU shadow 0.33 scene 0.91 post 0.21 ui 0.04 | calls 103 | spikes 0
+FPS 240 | 1% low 194 | worst 5.4 ms | CPU update 0.08 draw 0.25 | GPU shadow 0.36 scene 0.94 post 0.22 ui 0.06 | calls 100 | spikes 0
+FPS 240 | 1% low 195 | worst 5.4 ms | CPU update 0.04 draw 0.25 | GPU shadow 0.29 scene 0.91 post 0.22 ui 0.08 | calls 98 | spikes 0
+FPS 240 | 1% low 197 | worst 14.6 ms | CPU update 0.04 draw 0.25 | GPU shadow 0.29 scene 0.90 post 0.22 ui 0.08 | calls 98 | spikes 0
+FPS 240 | 1% low 208 | worst 4.9 ms | CPU update 0.03 draw 0.25 | GPU shadow 0.34 scene 0.92 post 0.22 ui 0.08 | calls 98 | spikes 0
+FPS 240 | 1% low 209 | worst 4.9 ms | CPU update 0.03 draw 0.25 | GPU shadow 0.35 scene 0.91 post 0.22 ui 0.08 | calls 98 | spikes 0
+FPS 240 | 1% low 225 | worst 4.6 ms | CPU update 0.03 draw 0.26 | GPU shadow 0.28 scene 0.90 post 0.22 ui 0.08 | calls 98 | spikes 0
+FPS 240 | 1% low 222 | worst 4.9 ms | CPU update 0.03 draw 0.26 | GPU shadow 0.26 scene 0.91 post 0.22 ui 0.08 | calls 98 | spikes 0
+FPS 240 | 1% low 196 | worst 5.3 ms | CPU update 0.03 draw 0.25 | GPU shadow 0.41 scene 0.94 post 0.22 ui 0.08 | calls 98 | spikes 0
+FPS 240 | 1% low 195 | worst 5.3 ms | CPU update 0.03 draw 0.25 | GPU shadow 0.41 scene 1.07 post 0.22 ui 0.08 | calls 98 | spikes 0
+FPS 240 | 1% low 194 | worst 13.8 ms | CPU update 0.06 draw 0.24 | GPU shadow 0.41 scene 0.91 post 0.22 ui 0.04 | calls 96 | spikes 0
+FPS 240 | 1% low 200 | worst 5.2 ms | CPU update 0.09 draw 0.25 | GPU shadow 0.40 scene 0.96 post 0.22 ui 0.03 | calls 93 | spikes 0
+FPS 240 | 1% low 224 | worst 4.9 ms | CPU update 0.09 draw 0.25 | GPU shadow 0.42 scene 0.94 post 0.22 ui 0.03 | calls 97 | spikes 0
+FPS 240 | 1% low 214 | worst 15.0 ms | CPU update 0.06 draw 0.15 | GPU shadow 0.33 scene 0.91 post 0.21 ui 0.03 | calls 100 | spikes 0
+FPS 240 | 1% low 218 | worst 4.8 ms | CPU update 0.09 draw 0.20 | GPU shadow 0.38 scene 0.93 post 0.21 ui 0.03 | calls 100 | spikes 0
+FPS 240 | 1% low 202 | worst 5.6 ms | CPU update 0.09 draw 0.22 | GPU shadow 0.45 scene 0.98 post 0.21 ui 0.13 | calls 100 | spikes 0
+FPS 240 | 1% low 201 | worst 5.2 ms | CPU update 0.01 draw 0.24 | GPU shadow 0.41 scene 0.93 post 0.21 ui 0.12 | calls 107 | spikes 0
+FPS 240 | 1% low 193 | worst 5.3 ms | CPU update 0.04 draw 0.23 | GPU shadow 0.39 scene 0.91 post 0.21 ui 0.03 | calls 104 | spikes 0
+FPS 240 | 1% low 200 | worst 5.6 ms | CPU update 0.09 draw 0.21 | GPU shadow 0.45 scene 0.96 post 0.21 ui 0.03 | calls 100 | spikes 0
+FPS 240 | 1% low 202 | worst 5.3 ms | CPU update 0.09 draw 0.22 | GPU shadow 0.41 scene 1.00 post 0.21 ui 0.03 | calls 100 | spikes 0
+FPS 240 | 1% low 215 | worst 5.3 ms | CPU update 0.08 draw 0.22 | GPU shadow 0.38 scene 0.98 post 0.21 ui 0.03 | calls 100 | spikes 0
+FPS 240 | 1% low 225 | worst 4.9 ms | CPU update 0.07 draw 0.19 | GPU shadow 0.28 scene 0.97 post 0.21 ui 0.03 | calls 99 | spikes 0
+FPS 240 | 1% low 218 | worst 4.7 ms | CPU update 0.07 draw 0.18 | GPU shadow 0.32 scene 1.04 post 0.21 ui 0.03 | calls 99 | spikes 0
+FPS 240 | 1% low 214 | worst 4.9 ms | CPU update 0.09 draw 0.21 | GPU shadow 0.29 scene 0.97 post 0.22 ui 0.03 | calls 99 | spikes 0
+FPS 240 | 1% low 205 | worst 13.8 ms | CPU update 0.06 draw 0.15 | GPU shadow 0.35 scene 1.09 post 0.21 ui 0.03 | calls 99 | spikes 0
+FPS 240 | 1% low 195 | worst 5.4 ms | CPU update 0.10 draw 0.24 | GPU shadow 0.40 scene 1.13 post 0.22 ui 0.03 | calls 102 | spikes 0
+FPS 240 | 1% low 192 | worst 5.5 ms | CPU update 0.11 draw 0.25 | GPU shadow 0.36 scene 1.08 post 0.22 ui 0.03 | calls 105 | spikes 0
+FPS 240 | 1% low 200 | worst 5.1 ms | CPU update 0.10 draw 0.22 | GPU shadow 0.35 scene 1.09 post 0.22 ui 0.03 | calls 106 | spikes 0
+FPS 240 | 1% low 219 | worst 5.6 ms | CPU update 0.07 draw 0.14 | GPU shadow 0.33 scene 1.09 post 0.22 ui 0.03 | calls 105 | spikes 0
+FPS 240 | 1% low 219 | worst 15.0 ms | CPU update 0.09 draw 0.19 | GPU shadow 0.54 scene 1.11 post 0.22 ui 0.03 | calls 104 | spikes 0
+FPS 240 | 1% low 222 | worst 4.5 ms | CPU update 0.12 draw 0.24 | GPU shadow 0.30 scene 1.10 post 0.22 ui 0.03 | calls 105 | spikes 0
+FPS 240 | 1% low 214 | worst 5.8 ms | CPU update 0.09 draw 0.19 | GPU shadow 0.32 scene 1.09 post 0.22 ui 0.03 | calls 106 | spikes 0
+FPS 240 | 1% low 198 | worst 5.4 ms | CPU update 0.09 draw 0.20 | GPU shadow 0.45 scene 1.21 post 0.22 ui 0.03 | calls 107 | spikes 0
+FPS 240 | 1% low 193 | worst 5.4 ms | CPU update 0.11 draw 0.24 | GPU shadow 0.31 scene 1.12 post 0.22 ui 0.03 | calls 107 | spikes 0
+FPS 240 | 1% low 198 | worst 5.6 ms | CPU update 0.11 draw 0.21 | GPU shadow 0.41 scene 1.11 post 0.23 ui 0.04 | calls 107 | spikes 0
+FPS 240 | 1% low 199 | worst 5.1 ms | CPU update 0.15 draw 0.26 | GPU shadow 0.37 scene 1.13 post 0.24 ui 0.06 | calls 107 | spikes 0
+FPS 240 | 1% low 201 | worst 6.2 ms | CPU update 0.18 draw 0.26 | GPU shadow 0.35 scene 1.19 post 0.23 ui 0.03 | calls 109 | spikes 0
+FPS 240 | 1% low 212 | worst 4.9 ms | CPU update 0.13 draw 0.21 | GPU shadow 0.42 scene 1.25 post 0.23 ui 0.03 | calls 108 | spikes 0
+FPS 240 | 1% low 207 | worst 5.0 ms | CPU update 0.18 draw 0.27 | GPU shadow 0.28 scene 1.22 post 0.23 ui 0.03 | calls 108 | spikes 0
+FPS 240 | 1% low 215 | worst 5.5 ms | CPU update 0.17 draw 0.28 | GPU shadow 0.38 scene 1.21 post 0.23 ui 0.03 | calls 108 | spikes 0
+FPS 240 | 1% low 193 | worst 5.7 ms | CPU update 0.17 draw 0.28 | GPU shadow 0.38 scene 1.39 post 0.23 ui 0.03 | calls 108 | spikes 0
+FPS 240 | 1% low 199 | worst 5.3 ms | CPU update 0.17 draw 0.28 | GPU shadow 0.36 scene 1.32 post 0.23 ui 0.03 | calls 108 | spikes 0
+FPS 239 | 1% low 193 | worst 15.3 ms | CPU update 0.17 draw 0.27 | GPU shadow 0.37 scene 1.31 post 0.24 ui 0.04 | calls 108 | spikes 0
+FPS 240 | 1% low 208 | worst 5.0 ms | CPU update 0.13 draw 0.21 | GPU shadow 0.31 scene 1.22 post 0.24 ui 0.03 | calls 108 | spikes 0
+FPS 240 | 1% low 207 | worst 14.2 ms | CPU update 0.18 draw 0.27 | GPU shadow 0.26 scene 1.09 post 0.23 ui 0.03 | calls 107 | spikes 0
+FPS 240 | 1% low 204 | worst 5.3 ms | CPU update 0.20 draw 0.31 | GPU shadow 0.36 scene 0.94 post 0.23 ui 0.03 | calls 107 | spikes 0
+FPS 240 | 1% low 217 | worst 4.9 ms | CPU update 0.20 draw 0.31 | GPU shadow 0.36 scene 1.01 post 0.23 ui 0.03 | calls 107 | spikes 0
+FPS 240 | 1% low 215 | worst 5.0 ms | CPU update 0.14 draw 0.22 | GPU shadow 0.29 scene 0.94 post 0.23 ui 0.03 | calls 107 | spikes 0
+FPS 240 | 1% low 203 | worst 5.4 ms | CPU update 0.14 draw 0.30 | GPU shadow 0.33 scene 1.00 post 0.29 ui 0.07 | calls 106 | spikes 0
+FPS 239 | 1% low 192 | worst 17.7 ms | CPU update 0.04 draw 0.31 | GPU shadow 0.38 scene 1.01 post 0.29 ui 0.08 | calls 105 | spikes 0
+FPS 240 | 1% low 200 | worst 5.3 ms | CPU update 0.04 draw 0.32 | GPU shadow 0.27 scene 0.98 post 0.29 ui 0.08 | calls 106 | spikes 0
+FPS 240 | 1% low 190 | worst 6.0 ms | CPU update 0.04 draw 0.32 | GPU shadow 0.26 scene 1.02 post 0.29 ui 0.08 | calls 106 | spikes 0
+FPS 240 | 1% low 211 | worst 5.3 ms | CPU update 0.04 draw 0.32 | GPU shadow 0.33 scene 0.95 post 0.29 ui 0.08 | calls 106 | spikes 0
+FPS 240 | 1% low 218 | worst 4.9 ms | CPU update 0.04 draw 0.32 | GPU shadow 0.37 scene 1.04 post 0.29 ui 0.08 | calls 106 | spikes 0
+FPS 240 | 1% low 220 | worst 4.7 ms | CPU update 0.04 draw 0.32 | GPU shadow 0.34 scene 1.01 post 0.29 ui 0.08 | calls 106 | spikes 0
+FPS 240 | 1% low 227 | worst 4.6 ms | CPU update 0.04 draw 0.32 | GPU shadow 0.34 scene 0.99 post 0.29 ui 0.08 | calls 106 | spikes 0
+FPS 239 | 1% low 198 | worst 16.6 ms | CPU update 0.12 draw 0.31 | GPU shadow 0.29 scene 1.01 post 0.29 ui 0.03 | calls 103 | spikes 0
+FPS 240 | 1% low 195 | worst 5.8 ms | CPU update 0.20 draw 0.30 | GPU shadow 0.33 scene 1.10 post 0.30 ui 0.03 | calls 98 | spikes 0
+FPS 240 | 1% low 199 | worst 5.1 ms | CPU update 0.20 draw 0.30 | GPU shadow 0.34 scene 0.96 post 0.24 ui 0.03 | calls 103 | spikes 0
+FPS 240 | 1% low 205 | worst 15.4 ms | CPU update 0.14 draw 0.22 | GPU shadow 0.27 scene 0.97 post 0.24 ui 0.03 | calls 105 | spikes 0
+FPS 240 | 1% low 208 | worst 5.4 ms | CPU update 0.15 draw 0.22 | GPU shadow 0.31 scene 1.09 post 0.24 ui 0.03 | calls 105 | spikes 0
+FPS 240 | 1% low 208 | worst 5.0 ms | CPU update 0.20 draw 0.30 | GPU shadow 0.38 scene 1.13 post 0.24 ui 0.03 | calls 105 | spikes 0
+FPS 240 | 1% low 209 | worst 5.3 ms | CPU update 0.20 draw 0.29 | GPU shadow 0.30 scene 0.99 post 0.25 ui 0.03 | calls 105 | spikes 0
+FPS 240 | 1% low 212 | worst 5.1 ms | CPU update 0.20 draw 0.29 | GPU shadow 0.31 scene 1.00 post 0.24 ui 0.03 | calls 103 | spikes 0
+FPS 240 | 1% low 200 | worst 5.2 ms | CPU update 0.17 draw 0.25 | GPU shadow 0.23 scene 0.97 post 0.25 ui 0.03 | calls 103 | spikes 0
+FPS 240 | 1% low 207 | worst 5.3 ms | CPU update 0.08 draw 0.24 | GPU shadow 0.30 scene 1.02 post 0.31 ui 0.08 | calls 102 | spikes 0
+FPS 240 | 1% low 199 | worst 5.3 ms | CPU update 0.06 draw 0.32 | GPU shadow 0.28 scene 1.05 post 0.31 ui 0.08 | calls 103 | spikes 0
+FPS 240 | 1% low 201 | worst 5.1 ms | CPU update 0.06 draw 0.32 | GPU shadow 0.31 scene 1.02 post 0.31 ui 0.08 | calls 101 | spikes 0
+FPS 240 | 1% low 212 | worst 5.0 ms | CPU update 0.05 draw 0.29 | GPU shadow 0.35 scene 1.14 post 0.31 ui 0.08 | calls 101 | spikes 0
+FPS 240 | 1% low 204 | worst 5.1 ms | CPU update 0.06 draw 0.32 | GPU shadow 0.37 scene 1.13 post 0.31 ui 0.08 | calls 101 | spikes 0
+FPS 240 | 1% low 219 | worst 5.3 ms | CPU update 0.05 draw 0.31 | GPU shadow 0.41 scene 1.08 post 0.31 ui 0.08 | calls 100 | spikes 0
+FPS 239 | 1% low 213 | worst 16.0 ms | CPU update 0.05 draw 0.29 | GPU shadow 0.31 scene 0.99 post 0.31 ui 0.08 | calls 99 | spikes 0
+FPS 240 | 1% low 207 | worst 5.2 ms | CPU update 0.04 draw 0.23 | GPU shadow 0.31 scene 1.01 post 0.31 ui 0.08 | calls 99 | spikes 0
+FPS 240 | 1% low 199 | worst 5.3 ms | CPU update 0.06 draw 0.32 | GPU shadow 0.37 scene 1.27 post 0.31 ui 0.08 | calls 99 | spikes 0
+FPS 240 | 1% low 189 | worst 5.4 ms | CPU update 0.06 draw 0.31 | GPU shadow 0.36 scene 1.06 post 0.31 ui 0.09 | calls 99 | spikes 0
+FPS 240 | 1% low 199 | worst 5.4 ms | CPU update 0.06 draw 0.31 | GPU shadow 0.39 scene 1.09 post 0.31 ui 0.08 | calls 99 | spikes 0
+FPS 240 | 1% low 210 | worst 5.0 ms | CPU update 0.06 draw 0.32 | GPU shadow 0.37 scene 1.10 post 0.31 ui 0.09 | calls 99 | spikes 0
+FPS 239 | 1% low 216 | worst 15.7 ms | CPU update 0.06 draw 0.20 | GPU shadow 0.37 scene 1.06 post 0.31 ui 0.07 | calls 99 | spikes 0
+FPS 240 | 1% low 216 | worst 4.9 ms | CPU update 0.18 draw 0.31 | GPU shadow 0.25 scene 0.94 post 0.32 ui 0.08 | calls 98 | spikes 0
+FPS 240 | 1% low 210 | worst 5.2 ms | CPU update 0.19 draw 0.30 | GPU shadow 0.43 scene 1.00 post 0.32 ui 0.04 | calls 97 | spikes 0
+FPS 240 | 1% low 193 | worst 5.4 ms | CPU update 0.19 draw 0.29 | GPU shadow 0.25 scene 0.93 post 0.26 ui 0.03 | calls 96 | spikes 0
+FPS 239 | 1% low 212 | worst 16.4 ms | CPU update 0.11 draw 0.19 | GPU shadow 0.36 scene 1.08 post 0.26 ui 0.03 | calls 87 | spikes 0
+FPS 240 | 1% low 194 | worst 5.5 ms | CPU update 0.17 draw 0.29 | GPU shadow 0.36 scene 1.21 post 0.25 ui 0.03 | calls 85 | spikes 0
+FPS 240 | 1% low 194 | worst 5.3 ms | CPU update 0.17 draw 0.29 | GPU shadow 0.30 scene 1.02 post 0.25 ui 0.03 | calls 85 | spikes 0
+FPS 240 | 1% low 196 | worst 5.3 ms | CPU update 0.17 draw 0.29 | GPU shadow 0.38 scene 1.03 post 0.25 ui 0.03 | calls 83 | spikes 0
+FPS 240 | 1% low 212 | worst 4.8 ms | CPU update 0.17 draw 0.29 | GPU shadow 0.31 scene 1.02 post 0.25 ui 0.03 | calls 84 | spikes 0
+FPS 240 | 1% low 220 | worst 5.7 ms | CPU update 0.10 draw 0.22 | GPU shadow 0.29 scene 1.07 post 0.25 ui 0.05 | calls 92 | spikes 0
+FPS 240 | 1% low 221 | worst 4.6 ms | CPU update 0.05 draw 0.31 | GPU shadow 0.35 scene 1.07 post 0.25 ui 0.05 | calls 102 | spikes 0
+FPS 240 | 1% low 202 | worst 5.1 ms | CPU update 0.05 draw 0.32 | GPU shadow 0.42 scene 1.07 post 0.25 ui 0.05 | calls 102 | spikes 0
+FPS 240 | 1% low 196 | worst 5.3 ms | CPU update 0.05 draw 0.33 | GPU shadow 0.39 scene 1.06 post 0.25 ui 0.05 | calls 102 | spikes 0
+FPS 240 | 1% low 201 | worst 5.1 ms | CPU update 0.04 draw 0.26 | GPU shadow 0.34 scene 1.07 post 0.25 ui 0.05 | calls 102 | spikes 0
+FPS 240 | 1% low 202 | worst 5.7 ms | CPU update 0.05 draw 0.32 | GPU shadow 0.36 scene 1.06 post 0.25 ui 0.05 | calls 102 | spikes 0
+FPS 240 | 1% low 213 | worst 5.0 ms | CPU update 0.05 draw 0.31 | GPU shadow 0.36 scene 1.23 post 0.25 ui 0.05 | calls 101 | spikes 0
+FPS 240 | 1% low 208 | worst 5.4 ms | CPU update 0.05 draw 0.30 | GPU shadow 0.39 scene 1.07 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 213 | worst 5.0 ms | CPU update 0.04 draw 0.25 | GPU shadow 0.34 scene 1.07 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 239 | 1% low 212 | worst 17.2 ms | CPU update 0.05 draw 0.27 | GPU shadow 0.32 scene 1.07 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 204 | worst 5.3 ms | CPU update 0.05 draw 0.31 | GPU shadow 0.45 scene 1.06 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 200 | worst 5.6 ms | CPU update 0.05 draw 0.31 | GPU shadow 0.28 scene 1.06 post 0.25 ui 0.06 | calls 100 | spikes 0
+FPS 240 | 1% low 204 | worst 5.5 ms | CPU update 0.04 draw 0.22 | GPU shadow 0.28 scene 1.06 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 200 | worst 5.2 ms | CPU update 0.05 draw 0.27 | GPU shadow 0.40 scene 1.07 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 201 | worst 5.2 ms | CPU update 0.05 draw 0.31 | GPU shadow 0.30 scene 1.07 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 206 | worst 5.5 ms | CPU update 0.05 draw 0.31 | GPU shadow 0.41 scene 1.07 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 208 | worst 14.1 ms | CPU update 0.05 draw 0.31 | GPU shadow 0.35 scene 1.06 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 212 | worst 5.6 ms | CPU update 0.05 draw 0.31 | GPU shadow 0.41 scene 1.06 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 205 | worst 5.0 ms | CPU update 0.05 draw 0.31 | GPU shadow 0.39 scene 1.07 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 204 | worst 5.3 ms | CPU update 0.05 draw 0.32 | GPU shadow 0.41 scene 1.10 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 191 | worst 6.1 ms | CPU update 0.05 draw 0.31 | GPU shadow 0.41 scene 1.06 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 205 | worst 5.6 ms | CPU update 0.04 draw 0.26 | GPU shadow 0.29 scene 1.06 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 239 | 1% low 205 | worst 17.3 ms | CPU update 0.04 draw 0.25 | GPU shadow 0.37 scene 1.07 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 207 | worst 5.1 ms | CPU update 0.04 draw 0.25 | GPU shadow 0.38 scene 1.07 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 208 | worst 4.9 ms | CPU update 0.05 draw 0.31 | GPU shadow 0.38 scene 1.17 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 208 | worst 5.5 ms | CPU update 0.05 draw 0.32 | GPU shadow 0.48 scene 1.08 post 0.25 ui 0.05 | calls 100 | spikes 0
+FPS 240 | 1% low 206 | worst 14.6 ms | CPU update 0.16 draw 0.30 | GPU shadow 0.42 scene 1.07 post 0.25 ui 0.03 | calls 98 | spikes 0
+FPS 240 | 1% low 197 | worst 5.5 ms | CPU update 0.19 draw 0.29 | GPU shadow 0.42 scene 1.07 post 0.25 ui 0.03 | calls 97 | spikes 0
+FPS 240 | 1% low 205 | worst 5.0 ms | CPU update 0.19 draw 0.29 | GPU shadow 0.43 scene 1.06 post 0.25 ui 0.04 | calls 97 | spikes 0
+FPS 240 | 1% low 199 | worst 5.4 ms | CPU update 0.14 draw 0.30 | GPU shadow 0.34 scene 0.92 post 0.31 ui 0.05 | calls 102 | spikes 0
+FPS 240 | 1% low 205 | worst 5.1 ms | CPU update 0.05 draw 0.30 | GPU shadow 0.30 scene 0.84 post 0.34 ui 0.05 | calls 105 | spikes 0
+FPS 240 | 1% low 211 | worst 5.1 ms | CPU update 0.05 draw 0.29 | GPU shadow 0.42 scene 0.96 post 0.34 ui 0.05 | calls 105 | spikes 0
+FPS 240 | 1% low 210 | worst 4.9 ms | CPU update 0.05 draw 0.29 | GPU shadow 0.35 scene 0.84 post 0.34 ui 0.05 | calls 104 | spikes 0
+FPS 240 | 1% low 214 | worst 4.8 ms | CPU update 0.05 draw 0.31 | GPU shadow 0.38 scene 0.87 post 0.34 ui 0.05 | calls 103 | spikes 0
+FPS 240 | 1% low 213 | worst 5.1 ms | CPU update 0.04 draw 0.23 | GPU shadow 0.31 scene 0.86 post 0.34 ui 0.05 | calls 103 | spikes 0
+FPS 240 | 1% low 203 | worst 5.1 ms | CPU update 0.04 draw 0.27 | GPU shadow 0.30 scene 0.87 post 0.34 ui 0.05 | calls 103 | spikes 0
+FPS 240 | 1% low 199 | worst 5.7 ms | CPU update 0.05 draw 0.30 | GPU shadow 0.99 scene 0.85 post 0.34 ui 0.05 | calls 103 | spikes 0
+FPS 240 | 1% low 201 | worst 5.3 ms | CPU update 0.05 draw 0.30 | GPU shadow 0.40 scene 0.88 post 0.34 ui 0.05 | calls 103 | spikes 0
+FPS 240 | 1% low 208 | worst 5.2 ms | CPU update 0.05 draw 0.30 | GPU shadow 0.39 scene 0.88 post 0.34 ui 0.05 | calls 103 | spikes 0
+FPS 240 | 1% low 206 | worst 4.9 ms | CPU update 0.05 draw 0.30 | GPU shadow 0.46 scene 0.93 post 0.34 ui 0.05 | calls 103 | spikes 0
+FPS 240 | 1% low 220 | worst 4.6 ms | CPU update 0.05 draw 0.30 | GPU shadow 0.35 scene 0.86 post 0.34 ui 0.05 | calls 103 | spikes 0
+FPS 240 | 1% low 219 | worst 4.8 ms | CPU update 0.05 draw 0.22 | GPU shadow 0.38 scene 0.87 post 0.34 ui 0.03 | calls 103 | spikes 0
+FPS 240 | 1% low 209 | worst 5.1 ms | CPU update 0.21 draw 0.30 | GPU shadow 0.38 scene 1.14 post 0.25 ui 0.03 | calls 106 | spikes 0
+FPS 240 | 1% low 206 | worst 5.0 ms | CPU update 0.20 draw 0.30 | GPU shadow 0.38 scene 1.16 post 0.25 ui 0.03 | calls 107 | spikes 0
+FPS 240 | 1% low 197 | worst 5.4 ms | CPU update 0.17 draw 0.29 | GPU shadow 0.38 scene 1.15 post 0.25 ui 0.05 | calls 107 | spikes 0
+FPS 240 | 1% low 199 | worst 14.7 ms | CPU update 0.04 draw 0.30 | GPU shadow 0.45 scene 1.21 post 0.25 ui 0.05 | calls 110 | spikes 0
+FPS 240 | 1% low 206 | worst 5.3 ms | CPU update 0.04 draw 0.31 | GPU shadow 0.46 scene 1.21 post 0.25 ui 0.05 | calls 110 | spikes 0
+FPS 240 | 1% low 212 | worst 4.9 ms | CPU update 0.04 draw 0.30 | GPU shadow 0.35 scene 1.14 post 0.26 ui 0.05 | calls 110 | spikes 0
+FPS 239 | 1% low 219 | worst 16.7 ms | CPU update 0.03 draw 0.22 | GPU shadow 0.46 scene 1.15 post 0.25 ui 0.05 | calls 110 | spikes 0
+FPS 240 | 1% low 210 | worst 4.9 ms | CPU update 0.04 draw 0.31 | GPU shadow 0.33 scene 1.15 post 0.25 ui 0.05 | calls 110 | spikes 0
+FPS 240 | 1% low 216 | worst 4.7 ms | CPU update 0.03 draw 0.21 | GPU shadow 0.30 scene 1.14 post 0.25 ui 0.05 | calls 110 | spikes 0
+FPS 240 | 1% low 202 | worst 5.3 ms | CPU update 0.07 draw 0.31 | GPU shadow 0.38 scene 1.15 post 0.26 ui 0.03 | calls 109 | spikes 0
+FPS 240 | 1% low 207 | worst 5.1 ms | CPU update 0.17 draw 0.24 | GPU shadow 0.32 scene 1.13 post 0.25 ui 0.03 | calls 106 | spikes 0
+FPS 240 | 1% low 198 | worst 5.4 ms | CPU update 0.19 draw 0.27 | GPU shadow 0.37 scene 1.14 post 0.25 ui 0.03 | calls 106 | spikes 0
+FPS 240 | 1% low 203 | worst 5.4 ms | CPU update 0.21 draw 0.30 | GPU shadow 0.34 scene 1.15 post 0.25 ui 0.03 | calls 106 | spikes 0
+FPS 240 | 1% low 211 | worst 5.8 ms | CPU update 0.07 draw 0.25 | GPU shadow 0.21 scene 0.66 post 0.23 ui 0.05 | calls 104 | spikes 0
+FPS 240 | 1% low 216 | worst 4.9 ms | CPU update 0.05 draw 0.27 | GPU shadow 0.24 scene 0.72 post 0.23 ui 0.05 | calls 111 | spikes 0
+FPS 240 | 1% low 211 | worst 5.2 ms | CPU update 0.05 draw 0.26 | GPU shadow 0.24 scene 0.85 post 0.25 ui 0.06 | calls 111 | spikes 0
+FPS 240 | 1% low 207 | worst 5.1 ms | CPU update 0.05 draw 0.26 | GPU shadow 0.22 scene 0.68 post 0.25 ui 0.06 | calls 111 | spikes 0
+FPS 240 | 1% low 198 | worst 5.7 ms | CPU update 0.05 draw 0.26 | GPU shadow 0.27 scene 0.81 post 0.25 ui 0.06 | calls 111 | spikes 0
+FPS 240 | 1% low 195 | worst 5.2 ms | CPU update 0.05 draw 0.26 | GPU shadow 0.20 scene 0.76 post 0.25 ui 0.06 | calls 109 | spikes 0
+FPS 240 | 1% low 201 | worst 5.2 ms | CPU update 0.05 draw 0.26 | GPU shadow 0.24 scene 0.80 post 0.25 ui 0.06 | calls 109 | spikes 0
+FPS 240 | 1% low 204 | worst 5.1 ms | CPU update 0.05 draw 0.25 | GPU shadow 0.24 scene 0.78 post 0.25 ui 0.06 | calls 109 | spikes 0
+FPS 240 | 1% low 217 | worst 4.9 ms | CPU update 0.05 draw 0.26 | GPU shadow 0.27 scene 0.80 post 0.25 ui 0.06 | calls 109 | spikes 0
+FPS 240 | 1% low 213 | worst 4.8 ms | CPU update 0.04 draw 0.25 | GPU shadow 0.17 scene 0.70 post 0.25 ui 0.06 | calls 109 | spikes 0
+FPS 240 | 1% low 217 | worst 4.8 ms | CPU update 0.03 draw 0.20 | GPU shadow 0.26 scene 0.83 post 0.25 ui 0.06 | calls 109 | 
